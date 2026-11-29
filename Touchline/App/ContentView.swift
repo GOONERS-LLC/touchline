@@ -702,7 +702,13 @@ public struct ManagerCreationView: View {
 
 public struct JobOffersView: View {
     @Environment(GameState.self) private var gameState
+    @Environment(\.dismiss) private var dismiss
+    private let fromManagerHub: Bool
     @State private var actionError: String?
+
+    init(fromManagerHub: Bool = false) {
+        self.fromManagerHub = fromManagerHub
+    }
 
     public var body: some View {
         List {
@@ -765,11 +771,11 @@ public struct JobOffersView: View {
             Text(actionError ?? "")
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Done") {
-                    gameState.currentScreen = .dashboard
+            if !fromManagerHub {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { gameState.currentScreen = .dashboard }
+                        .accessibilityLabel("Close job offers")
                 }
-                .accessibilityLabel("Close job offers")
             }
         }
     }
@@ -804,7 +810,8 @@ public struct JobOffersView: View {
                         }
                     } else if gameState.acceptJobOffer(offer) != nil {
                         try? SaveManager.shared.autoSave(gameState: gameState)
-                        gameState.currentScreen = .dashboard
+                        if fromManagerHub { dismiss() }
+                        else { gameState.currentScreen = .dashboard }
                     } else {
                         actionError = "That role is no longer available. Search for new vacancies and try again."
                     }
@@ -813,6 +820,7 @@ public struct JobOffersView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
+                .accessibilityLabel("Accept offer from \(offer.teamName)")
 
                 Button {
                     gameState.declineJobOffer(offer)
@@ -821,11 +829,11 @@ public struct JobOffersView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
+                .accessibilityLabel("Decline offer from \(offer.teamName)")
             }
         }
         .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(offer.kind.displayName), \(offer.teamName), \(offer.leagueName), reputation \(offer.reputation)")
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -833,7 +841,13 @@ public struct JobOffersView: View {
 
 public struct ManagerProfileView: View {
     @Environment(GameState.self) private var gameState
+    @AccessibilityFocusState(for: .voiceOver) private var profileFocused: Bool
+    private let fromManagerHub: Bool
     @State private var showResignationConfirmation = false
+
+    init(fromManagerHub: Bool = false) {
+        self.fromManagerHub = fromManagerHub
+    }
 
     public var body: some View {
         List {
@@ -841,6 +855,7 @@ public struct ManagerProfileView: View {
                 HStack(spacing: 16) {
                     FaceView(seed: gameState.manager.faceSeed, size: 72, style: .full)
                         .frame(width: 72, height: 72)
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(gameState.manager.fullName)
                             .font(.title3)
@@ -859,16 +874,15 @@ public struct ManagerProfileView: View {
                         }
                     }
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($profileFocused)
             }
 
             Section(header: Text("Reputation")) {
-                HStack {
-                    Text("Reputation")
-                    Spacer()
-                    Text("\(gameState.manager.reputation)")
-                        .fontWeight(.bold)
-                }
+                LabeledContent("Rating", value: "\(gameState.manager.reputation) out of 100")
                 ProgressView(value: Double(gameState.manager.reputation), total: 100)
+                    .accessibilityHidden(true)
             }
 
             Section(header: Text("Coaching Attributes")) {
@@ -904,6 +918,7 @@ public struct ManagerProfileView: View {
                                     .foregroundStyle(.yellow)
                             }
                         }
+                        .accessibilityElement(children: .combine)
                     }
                 }
             }
@@ -919,6 +934,15 @@ public struct ManagerProfileView: View {
         }
         .navigationTitle("My Profile")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            do {
+                try await Task.sleep(for: .milliseconds(350))
+                try Task.checkCancellation()
+                profileFocused = true
+            } catch {
+                // The player left the profile before it finished opening.
+            }
+        }
         .confirmationDialog(
             "Resign From Your Current Club?",
             isPresented: $showResignationConfirmation,
@@ -935,11 +959,11 @@ public struct ManagerProfileView: View {
             Text("You will leave your current role and enter the job market. Your managerial history will be retained.")
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Done") {
-                    gameState.currentScreen = .dashboard
+            if !fromManagerHub {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { gameState.currentScreen = .dashboard }
+                        .accessibilityLabel("Close profile")
                 }
-                .accessibilityLabel("Close profile")
             }
         }
     }
@@ -953,6 +977,7 @@ public struct ManagerProfileView: View {
                 .font(.subheadline)
                 .fontWeight(.bold)
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
