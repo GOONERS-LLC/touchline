@@ -11,12 +11,20 @@ import Foundation
 
 // MARK: - Match Result
 
+public struct PenaltyShootout: Codable, Hashable {
+    public let home: Int
+    public let away: Int
+
+    public var scoreText: String { "\(home)-\(away) on penalties" }
+}
+
 public struct MatchResult: Codable, Identifiable, Hashable {
     public let id: UUID
     public var homeClubId: UUID
     public var awayClubId: UUID
     public var homeGoals: Int
     public var awayGoals: Int
+    public var shootout: PenaltyShootout?
     public var events: [MatchEvent]
     public var matchWeek: Int
     public var competition: String       // e.g., "Premier League", "FA Cup Third Round"
@@ -26,23 +34,16 @@ public struct MatchResult: Codable, Identifiable, Hashable {
     public var awayStats: MatchStats
     public var playerRatings: [UUID: Double]  // Player UUID -> Match Rating (1.0 to 10.0)
     public var manOfTheMatch: UUID?
-    /// Penalty shootout score, when the tie went to penalties. The winner
-    /// is also recorded as winning by one goal (homeGoals/awayGoals), which
-    /// the rest of the game uses to decide who went through.
-    public var homePenalties: Int?
-    public var awayPenalties: Int?
+    /// The shootout score, when the tie went to penalties (kept apart from
+    /// the goals; the winner is decided from it).
+    public var homePenalties: Int? { shootout?.home }
+    public var awayPenalties: Int? { shootout?.away }
 
-    public var wentToPenalties: Bool { homePenalties != nil && awayPenalties != nil }
+    public var wentToPenalties: Bool { shootout != nil }
 
-    /// Goals actually scored in the match, without the shootout's extra one.
-    public var playedHomeGoals: Int {
-        guard let h = homePenalties, let a = awayPenalties, h > a else { return homeGoals }
-        return homeGoals - 1
-    }
-    public var playedAwayGoals: Int {
-        guard let h = homePenalties, let a = awayPenalties, a > h else { return awayGoals }
-        return awayGoals - 1
-    }
+    /// Goals scored in the match itself (the shootout is stored separately).
+    public var playedHomeGoals: Int { homeGoals }
+    public var playedAwayGoals: Int { awayGoals }
 
     /// "2 - 2" or "1 - 1 (4-3 pens)".
     public var scoreLine: String {
@@ -77,6 +78,7 @@ public struct MatchResult: Codable, Identifiable, Hashable {
         self.awayClubId = awayClubId
         self.homeGoals = homeGoals
         self.awayGoals = awayGoals
+        self.shootout = nil
         self.events = events
         self.matchWeek = matchWeek
         self.competition = competition
@@ -95,9 +97,8 @@ public struct MatchResult: Codable, Identifiable, Hashable {
     // zeroed stat blocks keeps saves small; decoding treats missing keys as
     // empty, so older saves still load.
     private enum CodingKeys: String, CodingKey {
-        case id, homeClubId, awayClubId, homeGoals, awayGoals, events, matchWeek
+        case id, homeClubId, awayClubId, homeGoals, awayGoals, shootout, events, matchWeek
         case competition, date, attendance, homeStats, awayStats, playerRatings, manOfTheMatch
-        case homePenalties, awayPenalties
     }
 
     public init(from decoder: Decoder) throws {
@@ -107,6 +108,7 @@ public struct MatchResult: Codable, Identifiable, Hashable {
         awayClubId = try c.decode(UUID.self, forKey: .awayClubId)
         homeGoals = try c.decode(Int.self, forKey: .homeGoals)
         awayGoals = try c.decode(Int.self, forKey: .awayGoals)
+        shootout = try c.decodeIfPresent(PenaltyShootout.self, forKey: .shootout)
         events = try c.decodeIfPresent([MatchEvent].self, forKey: .events) ?? []
         matchWeek = try c.decodeIfPresent(Int.self, forKey: .matchWeek) ?? 0
         competition = try c.decodeIfPresent(String.self, forKey: .competition) ?? ""
@@ -116,8 +118,6 @@ public struct MatchResult: Codable, Identifiable, Hashable {
         awayStats = try c.decodeIfPresent(MatchStats.self, forKey: .awayStats) ?? .empty
         playerRatings = try c.decodeIfPresent([UUID: Double].self, forKey: .playerRatings) ?? [:]
         manOfTheMatch = try c.decodeIfPresent(UUID.self, forKey: .manOfTheMatch)
-        homePenalties = try c.decodeIfPresent(Int.self, forKey: .homePenalties)
-        awayPenalties = try c.decodeIfPresent(Int.self, forKey: .awayPenalties)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -127,6 +127,7 @@ public struct MatchResult: Codable, Identifiable, Hashable {
         try c.encode(awayClubId, forKey: .awayClubId)
         try c.encode(homeGoals, forKey: .homeGoals)
         try c.encode(awayGoals, forKey: .awayGoals)
+        try c.encodeIfPresent(shootout, forKey: .shootout)
         if !events.isEmpty { try c.encode(events, forKey: .events) }
         try c.encode(matchWeek, forKey: .matchWeek)
         try c.encode(competition, forKey: .competition)
@@ -136,21 +137,25 @@ public struct MatchResult: Codable, Identifiable, Hashable {
         if awayStats != .empty { try c.encode(awayStats, forKey: .awayStats) }
         if !playerRatings.isEmpty { try c.encode(playerRatings, forKey: .playerRatings) }
         try c.encodeIfPresent(manOfTheMatch, forKey: .manOfTheMatch)
-        try c.encodeIfPresent(homePenalties, forKey: .homePenalties)
-        try c.encodeIfPresent(awayPenalties, forKey: .awayPenalties)
     }
 
     // MARK: - Computed Properties
     
     public var scoreText: String {
-        return "\(homeGoals) - \(awayGoals)"
+        return "\(homeGoals) - \(awayGoals)" + (shootout.map { " (\($0.scoreText))" } ?? "")
     }
     
     public var isDraw: Bool {
-        return homeGoals == awayGoals
+        return homeGoals == awayGoals && shootoutWinnerClubId == nil
     }
     
+    public var shootoutWinnerClubId: UUID? {
+        guard let shootout, shootout.home != shootout.away else { return nil }
+        return shootout.home > shootout.away ? homeClubId : awayClubId
+    }
+
     public var winnerClubId: UUID? {
+        if let winner = shootoutWinnerClubId { return winner }
         if homeGoals > awayGoals {
             return homeClubId
         } else if awayGoals > homeGoals {
@@ -162,15 +167,9 @@ public struct MatchResult: Codable, Identifiable, Hashable {
     
     /// Returns "W", "D", or "L" from the vantage point of a designated club.
     public func outcomeLetter(for clubId: UUID) -> String {
-        if homeGoals == awayGoals {
-            return "D"
-        }
-        if clubId == homeClubId {
-            return homeGoals > awayGoals ? "W" : "L"
-        } else if clubId == awayClubId {
-            return awayGoals > homeGoals ? "W" : "L"
-        }
-        return "-"
+        guard clubId == homeClubId || clubId == awayClubId else { return "-" }
+        guard let winner = winnerClubId else { return "D" }
+        return winner == clubId ? "W" : "L"
     }
     
     /// A slimmed copy for matches the user did not play in. Keeps the score,

@@ -39,7 +39,7 @@ public struct MailboxView: View {
     }
 
     private var items: [NewsItem] {
-        var result = gameState.news.filter { $0.isInboxMessage }
+        var result = inbox
         if unreadOnly { result = result.filter { !$0.isRead } }
         if let filter = filter { result = result.filter { $0.category == filter } }
         return result
@@ -112,6 +112,18 @@ public struct MailboxView: View {
                             } label: {
                                 MailSubjectRow(item: item)
                             }
+                            .accessibilityActions {
+                                if !item.isRead {
+                                    Button("Mark as Read") {
+                                        gameState.markMailRead(id: item.id)
+                                        try? SaveManager.shared.autoSave(gameState: gameState)
+                                    }
+                                }
+                                Button("Delete", role: .destructive) {
+                                    gameState.deleteMail(id: item.id)
+                                    try? SaveManager.shared.autoSave(gameState: gameState)
+                                }
+                            }
                             .listRowBackground(item.isRead ? Color.gfSurface : Color(hex: "1E3E70"))
                             // Swipe left to delete, right to mark read or
                             // unread. VoiceOver offers the same as actions.
@@ -150,6 +162,15 @@ public struct MailboxView: View {
         .stadiumBackground()
         .navigationTitle("Messages")
         .navigationBarTitleDisplayMode(.inline)
+        .alert("Delete all messages?", isPresented: $confirmingDeleteAll) {
+            Button("Delete All", role: .destructive) {
+                gameState.deleteAllMail()
+                try? SaveManager.shared.autoSave(gameState: gameState)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This deletes every inbox message, including messages hidden by your filters. Transfer offers remain available in Transfers.")
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Done") {
@@ -515,6 +536,7 @@ public struct MatchHistoryView: View {
         let opponent = gameState.club(withId: isHome ? fixture.awayClubId : fixture.homeClubId)
         let goalsFor = isHome ? fixture.homeGoals : fixture.awayGoals
         let goalsAgainst = isHome ? fixture.awayGoals : fixture.homeGoals
+        let penalties = fixture.shootout.map { " (\($0.scoreText))" } ?? ""
         let stage = fixture.stage + (fixture.leg > 0 ? " (leg \(fixture.leg))" : "")
         return HStack(spacing: 12) {
             Image(systemName: "star.circle.fill").accessibilityHidden(true)
@@ -538,7 +560,7 @@ public struct MatchHistoryView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(fixture.isPlayed
-            ? "\(competition), \(stage): \(goalsFor) \(goalsAgainst) \(isHome ? "at home to" : "away to") \(opponent?.name ?? "opponent")"
+            ? "\(competition), \(stage): \(goalsFor) \(goalsAgainst)\(penalties) \(isHome ? "at home to" : "away to") \(opponent?.name ?? "opponent")"
             : "\(competition), \(stage): \(isHome ? "home to" : "away to") \(opponent?.name ?? "opponent")")
     }
 }

@@ -702,7 +702,13 @@ public struct ManagerCreationView: View {
 
 public struct JobOffersView: View {
     @Environment(GameState.self) private var gameState
+    @Environment(\.dismiss) private var dismiss
+    private let fromManagerHub: Bool
     @State private var actionError: String?
+
+    init(fromManagerHub: Bool = false) {
+        self.fromManagerHub = fromManagerHub
+    }
 
     public var body: some View {
         List {
@@ -765,11 +771,11 @@ public struct JobOffersView: View {
             Text(actionError ?? "")
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Done") {
-                    gameState.currentScreen = .dashboard
+            if !fromManagerHub {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { gameState.currentScreen = .dashboard }
+                        .accessibilityLabel("Close job offers")
                 }
-                .accessibilityLabel("Close job offers")
             }
         }
     }
@@ -804,7 +810,8 @@ public struct JobOffersView: View {
                         }
                     } else if gameState.acceptJobOffer(offer) != nil {
                         try? SaveManager.shared.autoSave(gameState: gameState)
-                        gameState.currentScreen = .dashboard
+                        if fromManagerHub { dismiss() }
+                        else { gameState.currentScreen = .dashboard }
                     } else {
                         actionError = "That role is no longer available. Search for new vacancies and try again."
                     }
@@ -813,6 +820,7 @@ public struct JobOffersView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
+                .accessibilityLabel("Accept offer from \(offer.teamName)")
 
                 Button {
                     gameState.declineJobOffer(offer)
@@ -821,11 +829,11 @@ public struct JobOffersView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
+                .accessibilityLabel("Decline offer from \(offer.teamName)")
             }
         }
         .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(offer.kind.displayName), \(offer.teamName), \(offer.leagueName), reputation \(offer.reputation)")
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -833,7 +841,13 @@ public struct JobOffersView: View {
 
 public struct ManagerProfileView: View {
     @Environment(GameState.self) private var gameState
+    @AccessibilityFocusState(for: .voiceOver) private var profileFocused: Bool
+    private let fromManagerHub: Bool
     @State private var showResignationConfirmation = false
+
+    init(fromManagerHub: Bool = false) {
+        self.fromManagerHub = fromManagerHub
+    }
 
     public var body: some View {
         List {
@@ -841,6 +855,7 @@ public struct ManagerProfileView: View {
                 HStack(spacing: 16) {
                     FaceView(seed: gameState.manager.faceSeed, size: 72, style: .full)
                         .frame(width: 72, height: 72)
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(gameState.manager.fullName)
                             .font(.title3)
@@ -859,16 +874,15 @@ public struct ManagerProfileView: View {
                         }
                     }
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($profileFocused)
             }
 
             Section(header: Text("Reputation")) {
-                HStack {
-                    Text("Reputation")
-                    Spacer()
-                    Text("\(gameState.manager.reputation)")
-                        .fontWeight(.bold)
-                }
+                LabeledContent("Rating", value: "\(gameState.manager.reputation) out of 100")
                 ProgressView(value: Double(gameState.manager.reputation), total: 100)
+                    .accessibilityHidden(true)
             }
 
             Section(header: Text("Coaching Attributes")) {
@@ -904,6 +918,7 @@ public struct ManagerProfileView: View {
                                     .foregroundStyle(.yellow)
                             }
                         }
+                        .accessibilityElement(children: .combine)
                     }
                 }
             }
@@ -919,6 +934,15 @@ public struct ManagerProfileView: View {
         }
         .navigationTitle("My Profile")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            do {
+                try await Task.sleep(for: .milliseconds(350))
+                try Task.checkCancellation()
+                profileFocused = true
+            } catch {
+                // The player left the profile before it finished opening.
+            }
+        }
         .confirmationDialog(
             "Resign From Your Current Club?",
             isPresented: $showResignationConfirmation,
@@ -935,11 +959,11 @@ public struct ManagerProfileView: View {
             Text("You will leave your current role and enter the job market. Your managerial history will be retained.")
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Done") {
-                    gameState.currentScreen = .dashboard
+            if !fromManagerHub {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { gameState.currentScreen = .dashboard }
+                        .accessibilityLabel("Close profile")
                 }
-                .accessibilityLabel("Close profile")
             }
         }
     }
@@ -953,6 +977,7 @@ public struct ManagerProfileView: View {
                 .font(.subheadline)
                 .fontWeight(.bold)
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -1407,9 +1432,16 @@ public struct TacticsView: View {
                      name: { $0 == .off ? "None: I decide" : $0 == .halfTime ? "Half-time" : $0 == .secondHalf ? "From 60'" : "Throughout" }) { t in
                 gameState.matchSettings.autoSubTiming = t
             }
-            chipGrid("Team Selection", options: [false, true], selected: gameState.matchSettings.assistantRotatesTiredPlayers,
-                     name: { $0 ? "Assistant rests tired" : "I pick the team" }) { v in
-                gameState.matchSettings.assistantRotatesTiredPlayers = v
+            Toggle("Auto-pick formation and lineup every match", isOn: Binding(
+                get: { gameState.matchSettings.autoSelectMatchdayLineup },
+                set: { gameState.setAutomaticMatchdaySelection($0) }
+            ))
+            .accessibilityHint("Picks your formation, starting eleven and bench for each opponent")
+            if !gameState.matchSettings.autoSelectMatchdayLineup {
+                Toggle("Assistant rests tired starters", isOn: Binding(
+                    get: { gameState.matchSettings.assistantRotatesTiredPlayers },
+                    set: { gameState.matchSettings.assistantRotatesTiredPlayers = $0 }
+                ))
             }
             Text("Every choice is a trade-off. Attacking mentality makes chances and leaves gaps for counter-attacks; a high press wins the ball high but tires legs and leaves space behind; a low block concedes shots, but few good ones; short passing keeps the ball, direct play makes more (poorer) chances. Players are rated for the position they play, so a player out of position is a weakness.")
                 .font(.caption)
@@ -2653,7 +2685,7 @@ public struct MatchDayView: View {
                         oddsRow(fixture: fixture)
                         MatchPreviewCard(fixture: fixture, home: home, away: away)
                     case .team:
-                        lineupCard
+                        lineupCard(fixture: fixture)
                     case .opponent:
                         let opponent = home.isUserClub ? away : home
                         teamSheet(opponent)
@@ -2797,13 +2829,13 @@ public struct MatchDayView: View {
     }
 
     @ViewBuilder
-    private var lineupCard: some View {
-        if let club = gameState.userClub {
+    private func lineupCard(fixture: Fixture) -> some View {
+        if let club = gameState.matchdayUserClub(for: fixture) {
             VStack(spacing: 12) {
                 teamSheet(club)
                 Button {
                     // Changes from here on are for this match only.
-                    gameState.beginMatchOnlyLineup()
+                    gameState.beginEditingMatchdayLineup(for: fixture)
                     editingLineup = true
                 } label: {
                     Label("Manage Lineup", systemImage: "arrow.left.arrow.right")
@@ -4071,10 +4103,17 @@ public struct SettingsView: View {
                 }
                 .accessibilityHint("How readily tired players are rotated off")
 
+                Toggle("Auto-pick formation and lineup every match", isOn: Binding(
+                    get: { gameState.matchSettings.autoSelectMatchdayLineup },
+                    set: { gameState.setAutomaticMatchdaySelection($0) }
+                ))
+                .accessibilityHint("Picks your formation, starting eleven and bench for each opponent in club manager mode")
+
                 Toggle("Assistant rests tired starters", isOn: Binding(
                     get: { gameState.matchSettings.assistantRotatesTiredPlayers },
                     set: { gameState.matchSettings.assistantRotatesTiredPlayers = $0 }
                 ))
+                .disabled(gameState.matchSettings.autoSelectMatchdayLineup)
                 .accessibilityHint("Before each match, starters short of fitness are replaced by fresh squad players of similar quality")
 
                 Toggle("Animated calendar", isOn: Binding(
@@ -4206,8 +4245,14 @@ public struct SettingsView: View {
         ) { slot in
             Button("Delete \(slot.displayName)", role: .destructive) {
                 slotPendingDelete = nil
-                try? SaveManager.shared.deleteSave(for: slot)
-                refreshSlotMetadata(); refreshStorage()
+                do {
+                    try SaveManager.shared.deleteSave(for: slot)
+                    refreshSlotMetadata()
+                    refreshStorage()
+                } catch {
+                    alertMessage = "Could not delete \(slot.displayName). \(error.localizedDescription)"
+                    showAlert = true
+                }
             }
             Button("Cancel", role: .cancel) { slotPendingDelete = nil }
         } message: { _ in

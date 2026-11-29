@@ -323,24 +323,36 @@ public struct DashboardView: View {
                         .screen("League Table", "list.number", .standings),
                         .screen("Fixtures & Results", "calendar", .matchHistory),
                         .screen("Europe", "star.circle.fill", .europeanCompetitions),
-                        .screen("News", "newspaper.fill", .news),
-                        .screen("History", "trophy.fill", .history)
+                        .screen("News", "newspaper.fill", .news)
                     ])
                 } label: { HubTile(title: "Competitions", icon: "list.number") }
                 NavigationLink {
                     HubGroupView(title: "Club", rows: [
+                        .trophyCabinet,
+                        .screen("History & Records", "book.fill", .history),
                         .screen("Finances", "sterlingsign.circle.fill", .finances),
                         .screen("Staff", "person.2.badge.gearshape.fill", .staff),
                         .screen("Youth Academy", "figure.and.child.holdinghands", .youthAcademy),
-                        .trophyCabinet,
                         .board
                     ])
                 } label: { HubTile(title: "Club", icon: "building.2.fill") }
                 NavigationLink {
-                    HubGroupView(title: "Manager", rows: [
-                        .screen("My Profile", "person.crop.circle", .managerProfile),
-                        .screen(gameState.jobOffers.isEmpty ? "Job Offers" : "Job Offers (\(gameState.jobOffers.count))", "briefcase.fill", .jobOffers)
-                    ])
+                    List {
+                        NavigationLink {
+                            ManagerProfileView(fromManagerHub: true)
+                        } label: {
+                            Label("My Profile", systemImage: "person.crop.circle")
+                        }
+                        NavigationLink {
+                            JobOffersView(fromManagerHub: true)
+                        } label: {
+                            Label(gameState.jobOffers.isEmpty ? "Job Offers" : "Job Offers (\(gameState.jobOffers.count))",
+                                  systemImage: "briefcase.fill")
+                        }
+                    }
+                    .stadiumBackground()
+                    .navigationTitle("Manager")
+                    .navigationBarTitleDisplayMode(.inline)
                 } label: { HubTile(title: "Manager", icon: "person.crop.circle", badge: gameState.jobOffers.count) }
             }
         }

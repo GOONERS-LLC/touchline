@@ -483,7 +483,6 @@ public struct Club: Codable, Identifiable, Hashable {
     
     /// Automatically selects the optimal 11 starters and bench players matching the current formation preset.
     public mutating func autoPickStartingXI() {
-        var selectedStarters: [UUID] = []
         // Work from strongest to weakest so an exact positional match always
         // selects the best available player for that role.  The old behaviour
         // selected the first player in the data file, which made an auto-picked
@@ -542,8 +541,7 @@ public struct Club: Codable, Identifiable, Hashable {
             usedPlayers.insert(i)
         }
         pool = pool.indices.filter { !usedPlayers.contains($0) }.map { pool[$0] }
-        selectedStarters = slots.compactMap { $0 }
-        tactics.startingXI = selectedStarters
+        tactics.startingXI = slots.compactMap { $0 }
 
         // 2. The bench: a back-up keeper, then the best cover for defence,
         // midfield and attack, then the strongest of the rest.
@@ -565,7 +563,12 @@ public struct Club: Codable, Identifiable, Hashable {
 
         tactics.substitutes = subs
         
-        // 3. Assign set piece takers & captain if unset
+        updateLineupRoles()
+    }
+
+    /// Keeps preferred roles where possible, replacing players outside the XI.
+    mutating func updateLineupRoles() {
+        let selectedStarters = Set(tactics.startingXI)
         let starters = startingXIPlayers
         if tactics.captain == nil || !selectedStarters.contains(tactics.captain!) {
             tactics.captain = starters.max(by: { $0.attributes.leadership < $1.attributes.leadership })?.id
