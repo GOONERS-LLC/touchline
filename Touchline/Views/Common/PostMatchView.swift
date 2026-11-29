@@ -180,6 +180,21 @@ public struct PostMatchView: View {
                 .padding(.top, 8)
                 teamColumn(away, scorers: awayScorers)
             }
+            // Two-legged ties: the other leg and the aggregate.
+            let tie = gameState.tieLines(for: fixture)
+            if !tie.isEmpty {
+                VStack(spacing: 3) {
+                    ForEach(tie, id: \.self) { line in
+                        Text(line)
+                            .font(.subheadline.weight(line.hasPrefix("Aggregate") ? .heavy : .semibold))
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.3)))
+            }
             if res.attendance > 0 {
                 Label("\(res.attendance.formatted()) at \(home.stadium)", systemImage: "person.3.fill")
                     .font(.caption)
@@ -213,6 +228,7 @@ public struct PostMatchView: View {
         if !h.isEmpty { text += " \(home.name) scorers: \(scorers(h))." }
         if !a.isEmpty { text += " \(away.name) scorers: \(scorers(a))." }
         text += " \(fixture.competition)."
+        for line in gameState.tieLines(for: fixture) { text += " \(line)." }
         return text
     }
 

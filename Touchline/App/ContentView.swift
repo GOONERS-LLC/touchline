@@ -3195,8 +3195,14 @@ extension PlayerDetailView {
                 HStack {
                     bigStat("\(player.age)", "Age")
                     bigStat("\(player.height) cm", "Height")
+                    bigStat("\(player.weight) kg", "Weight")
                     bigStat(player.preferredFoot.rawValue, "Foot")
                 }
+                // What his build does on the pitch.
+                Text(player.buildSummary)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
         }
@@ -4852,13 +4858,31 @@ private struct EuropeanFixtureRow: View {
     let fixture: EuropeanFixture
     let competitionState: EuropeanCompetitionState
 
+    /// For a second leg: the first leg's score and the aggregate.
+    private func aggregateLine(home: String, away: String) -> String? {
+        guard fixture.leg == 2,
+              let first = competitionState.fixtures.first(where: {
+                  $0.stage == fixture.stage && $0.leg == 1
+                      && $0.homeClubId == fixture.awayClubId && $0.awayClubId == fixture.homeClubId
+              }), first.isPlayed else { return nil }
+        let firstLeg = "First leg \(away) \(first.homeGoals)-\(first.awayGoals) \(home)"
+        guard fixture.isPlayed else { return firstLeg }
+        let aggHome = fixture.homeGoals + first.awayGoals
+        let aggAway = fixture.awayGoals + first.homeGoals
+        return "\(firstLeg) · Aggregate \(home) \(aggHome)-\(aggAway) \(away)"
+    }
+
     public var body: some View {
         let home = gameState.club(withId: fixture.homeClubId)?.name ?? "Home"
         let away = gameState.club(withId: fixture.awayClubId)?.name ?? "Away"
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(home) vs \(away)").font(.subheadline)
-                Text("\(fixture.stage) • MW \(fixture.matchweek)").font(.caption2).foregroundStyle(.secondary)
+                Text("\(fixture.stage)\(fixture.leg > 0 ? " • Leg \(fixture.leg)" : "") • MW \(fixture.matchweek)")
+                    .font(.caption2).foregroundStyle(.secondary)
+                if let aggregate = aggregateLine(home: home, away: away) {
+                    Text(aggregate).font(.caption.weight(.bold)).foregroundStyle(Color.goldAccent)
+                }
             }
             Spacer()
             if fixture.isPlayed {

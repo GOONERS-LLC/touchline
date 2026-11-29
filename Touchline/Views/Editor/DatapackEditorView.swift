@@ -324,7 +324,7 @@ struct EditorSlider: View {
                 Spacer()
                 // Tap the number to type an exact value.
                 Button {
-                    typed = "(value)"
+                    typed = "\(value)"
                     typing = true
                 } label: {
                     Text(format(value))
@@ -357,7 +357,7 @@ struct EditorSlider: View {
             }
         }
         .accessibilityAction(named: "Type a value") {
-            typed = "(value)"
+            typed = "\(value)"
             typing = true
         }
         .alert(title, isPresented: $typing) {
@@ -366,7 +366,7 @@ struct EditorSlider: View {
             Button("Set") { applyTyped() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("From (range.lowerBound) to (range.upperBound).")
+            Text("From \(range.lowerBound) to \(range.upperBound).")
         }
     }
 }
@@ -636,7 +636,7 @@ struct PlayerEditView: View {
                     EditorSlider(title: "Years left", value: Binding(
                         get: { player.wrappedValue.contractYears ?? 3 },
                         set: { player.wrappedValue.contractYears = $0 }), range: 1...25,
-                                 format: { $0 == 1 ? "1 year" : "($0) years" },
+                                 format: { $0 == 1 ? "1 year" : "\($0) years" },
                                  note: "Up to 25 years: as good as a job for life.")
                     EditorSlider(title: "Market value", value: Binding(
                         get: { player.wrappedValue.value ?? 0 },

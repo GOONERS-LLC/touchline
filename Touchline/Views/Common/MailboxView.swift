@@ -868,6 +868,13 @@ struct FixtureCardRow: View {
                     if let derbyName {
                         Text(derbyName.uppercased()).font(.gfLabel(10)).foregroundStyle(Color.gfBanner)
                     }
+                    // Two-legged ties: the other leg and the aggregate.
+                    ForEach(gameState.tieLines(for: fixture), id: \.self) { line in
+                        Text(line)
+                            .font(.caption2.weight(line.hasPrefix("Aggregate") ? .bold : .regular))
+                            .foregroundStyle(line.hasPrefix("Aggregate") ? Color.goldAccent : .secondary)
+                            .multilineTextAlignment(.center)
+                    }
                 }
                 Spacer()
                 if let away { CrestView(club: away, size: 28) }
@@ -883,8 +890,10 @@ struct FixtureCardRow: View {
         let when = DashboardView.longDate(fixture.date)
         if let result {
             let word = outcome == "W" ? "won" : outcome == "L" ? "lost" : "drew"
-            return "\(fixture.competition), \(when): \(h) \(result.playedHomeGoals), \(a) \(result.playedAwayGoals)\(result.spokenPenalties). You \(word)."
+            let tie = gameState.tieLines(for: fixture).map { " \($0)." }.joined()
+            return "\(fixture.competition), \(when): \(h) \(result.playedHomeGoals), \(a) \(result.playedAwayGoals)\(result.spokenPenalties). You \(word).\(tie)"
         }
-        return "\(fixture.competition), \(when): \(h) versus \(a)\(derbyName.map { ", \($0)" } ?? "")."
+        let tie = gameState.tieLines(for: fixture).map { " \($0)." }.joined()
+        return "\(fixture.competition), \(when): \(h) versus \(a)\(derbyName.map { ", \($0)" } ?? "").\(tie)"
     }
 }

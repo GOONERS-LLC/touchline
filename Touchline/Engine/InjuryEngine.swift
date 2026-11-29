@@ -61,6 +61,8 @@ public struct InjuryEngine {
         if player.age >= 33 { risk *= 1.6 } else if player.age >= 30 { risk *= 1.25 } else if player.age <= 19 { risk *= 1.1 }
         // Conditioning.
         risk *= 1.25 - Double(player.attributes.stamina + player.attributes.strength) / 400.0
+        // Very light or very heavy frames pick up a few more knocks.
+        risk *= player.physiqueInjuryFactor
         switch pressing {
         case .high: risk *= 1.2
         case .medium: break

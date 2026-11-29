@@ -560,8 +560,8 @@ public struct MatchEngine {
         var ft = Commentary.fullTimeSummary(home: homeClub, away: awayClub, homeGoals: state.home.goals, awayGoals: state.away.goals, motm: motm?.player)
         if let shootout {
             let winner = shootout.0 > shootout.1 ? homeClub : awayClub
-            ft.short += " (winner.name) win (max(shootout.0, shootout.1))-(min(shootout.0, shootout.1)) on penalties."
-            ft.detail += " (winner.name) go through (max(shootout.0, shootout.1))-(min(shootout.0, shootout.1)) on penalties."
+            ft.short += " \(winner.name) win \(max(shootout.0, shootout.1))-\(min(shootout.0, shootout.1)) on penalties."
+            ft.detail += " \(winner.name) go through \(max(shootout.0, shootout.1))-\(min(shootout.0, shootout.1)) on penalties."
         }
         state.events.append(MatchEvent(minute: max(1, minute - 1), type: .fullTime, shortText: ft.short, detailText: ft.detail, isHomeTeam: true))
 
@@ -658,7 +658,15 @@ public struct MatchEngine {
         var defenders = 0.0, midfielders = 0.0, forwards = 0.0
         var paceSum = 0.0, paceN = 0.0
         for p in side.active where p.isOnPitch {
-            let skill = p.effectiveSkill() * boost
+            var skill = p.effectiveSkill() * boost
+            // Build matters: a tall keeper covers more of the goal; strong,
+            // solid defenders, holding midfielders and centre-forwards win
+            // more of their duels.
+            switch p.slot {
+            case .GK: skill *= 1 + p.player.keeperReach
+            case .CB, .CDM, .ST, .CF: skill *= 1 + p.player.physicalPresence * 0.5
+            default: skill *= 1 + p.player.physicalPresence * 0.2
+            }
             switch p.slot {
             case .GK:
                 keeper = skill
@@ -676,10 +684,10 @@ public struct MatchEngine {
                 midSum += skill * 0.8; midW += 0.8; attSum += skill * 0.5; attW += 0.5; midfielders += 0.8; forwards += 0.2
             case .LW, .RW:
                 attSum += skill; attW += 1; midSum += skill * 0.3; midW += 0.3; forwards += 0.8
-                paceSum += Double(p.player.attributes.pace); paceN += 1
+                paceSum += Double(p.player.attributes.pace) * p.player.paceFromBuild; paceN += 1
             case .ST, .CF:
                 attSum += skill; attW += 1; forwards += 1
-                paceSum += Double(p.player.attributes.pace); paceN += 1
+                paceSum += Double(p.player.attributes.pace) * p.player.paceFromBuild; paceN += 1
             }
             if p.slot != .GK { allSum += skill; allN += 1 }
         }
@@ -800,6 +808,15 @@ public struct MatchEngine {
         } else {
             attackingMinute(attackerIsHome: false, att: away, def: home, state: &state, homeClub: homeClub, awayClub: awayClub,
                             minute: minute, config: config, marginModifier: easing)
+        }
+
+        // Colour from the stands: every so often, a line about the game and
+        // the crowd (these lines were written but never used before).
+        if minute > 3 && minute < 90 && Double.random(in: 0..<1) < 0.05 {
+            let line = Commentary.atmosphere(homeClub: homeClub, awayClub: awayClub, minute: minute,
+                                             homeGoals: state.home.goals, awayGoals: state.away.goals)
+            state.events.append(MatchEvent(minute: minute, type: .commentary, shortText: line.short,
+                                           detailText: line.detail, isHomeTeam: true))
         }
 
         // Knocks and strains.
@@ -969,7 +986,7 @@ public struct MatchEngine {
             case .GK: positionWeight = 0
             }
             let skill = header
-                ? Double(p.player.attributes.heading + p.player.attributes.jumping) / 140.0
+                ? Double(p.player.attributes.heading + p.player.attributes.jumping) / 140.0 * (1 + p.player.aerialBonus)
                 : Double(p.player.attributes.shooting + p.player.attributes.offTheBall) / 140.0
             return positionWeight * pow(max(0.3, skill), 2) * (1 - p.currentFatigue / 250)
         }
@@ -1186,10 +1203,11 @@ public struct MatchEngine {
         let taker = attSide.active[takerIdx].player
         let target = attSide.active[headerIdx].player
         let delivery = Double(taker.attributes.crossing) / 70.0
-        let aerial = Double(target.attributes.heading + target.attributes.jumping) / 140.0
+        // Height wins headers.
+        let aerial = Double(target.attributes.heading + target.attributes.jumping) / 140.0 * (1 + target.aerialBonus)
         var defAerial = 0.0, n = 0.0
         for p in defSide.active where p.isOnPitch && p.slot.category == .defender {
-            defAerial += Double(p.player.attributes.heading + p.player.attributes.jumping) / 140.0; n += 1
+            defAerial += Double(p.player.attributes.heading + p.player.attributes.jumping) / 140.0 * (1 + p.player.aerialBonus); n += 1
         }
         let defenders = n > 0 ? defAerial / n : 0.65
         let xg = min(0.45, max(0.02, 0.07 * delivery * aerial / max(0.4, defenders) * exp(gaussian() * 0.6)))
@@ -1415,7 +1433,7 @@ public struct MatchEngine {
         attSide.shots += 1
         attSide.xG += 0.76
         let skill = Double(taker.attributes.penalties + taker.attributes.composure)
-        let keeping = Double(gk.attributes.oneOnOnes + gk.attributes.reflexes)
+        let keeping = Double(gk.attributes.oneOnOnes + gk.attributes.reflexes) * (1 + gk.keeperReach)
         let conversion = min(0.90, max(0.60, 0.76 + (skill - keeping) * 0.0015))
         if Double.random(in: 0..<1) < conversion {
             attSide.goals += 1
@@ -1466,7 +1484,7 @@ public struct MatchEngine {
         let homeGk = keeperIndex(state.home).map { state.home.active[$0].player }
         let awayGk = keeperIndex(state.away).map { state.away.active[$0].player }
         func chance(_ taker: Player, _ keeper: Player?) -> Double {
-            let k = keeper.map { Double($0.attributes.reflexes + $0.attributes.oneOnOnes) } ?? 100
+            let k = keeper.map { Double($0.attributes.reflexes + $0.attributes.oneOnOnes) * (1 + $0.keeperReach) } ?? 100
             return min(0.92, max(0.55, 0.75 + (Double(taker.attributes.penalties + taker.attributes.composure) - k) * 0.0015))
         }
         var h = 0, a = 0

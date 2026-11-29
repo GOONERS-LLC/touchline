@@ -2101,10 +2101,10 @@ public final class GameState: Codable {
                 if let uid = userClubId, home == uid || away == uid {
                     let opponent = home == uid ? away : home
                     addNews(
-                        headline: "(cup.name) Semi-Final Draw",
-                        body: "We face (clubName(for: opponent)) over two legs: (home == uid ? "at home" : "away") in the first leg on (date), (home == uid ? "away" : "at home") in the second on (dateForWeek(secondSlot)). The aggregate winner goes to the final.",
+                        headline: "\(cup.name) Semi-Final Draw",
+                        body: "We face \(clubName(for: opponent)) over two legs: \(home == uid ? "at home" : "away") in the first leg on \(date), \(home == uid ? "away" : "at home") in the second on \(dateForWeek(secondSlot)). The aggregate winner goes to the final.",
                         category: .general,
-                        sender: "(cup.name)"
+                        sender: "\(cup.name)"
                     )
                 }
                 continue
@@ -2135,7 +2135,7 @@ public final class GameState: Codable {
     private func freeSlotForSecondLeg(home: UUID, away: UUID, after slot: Int, cup: DomesticCupState) -> Int? {
         let nextRound = cup.currentRoundIndex + 1 < cup.roundWeeks.count ? cup.roundWeeks[cup.currentRoundIndex + 1] : slot + 12
         guard nextRound > slot + 1 else { return nil }
-        let busy = Set(season.fixtures.filter { $0.involves(clubId: home) || $0.involves(clubId: away) }.map(.matchWeek))
+        let busy = Set(season.fixtures.filter { $0.involves(clubId: home) || $0.involves(clubId: away) }.map(\.matchWeek))
         // European ties are in the fixture list too, so they count as busy.
         // Other cups draw their later rounds as they go, so keep off every cup night.
         let cupNights = Set([CupKind.national, .league, .trophy, .superCup].flatMap { SeasonCalendar.cupNights(for: $0) })
