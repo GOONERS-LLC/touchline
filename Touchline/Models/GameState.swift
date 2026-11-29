@@ -2007,6 +2007,10 @@ public final class GameState: Codable {
                 addKnockoutCup(country: country, name: trophy.name, kind: .trophy,
                                members: members.filter { trophy.levels.contains($0.leagueTier.level) })
             }
+            if let nonLeague = DomesticCups.nonLeagueTrophy(for: country) {
+                addKnockoutCup(country: country, name: nonLeague.name, kind: .trophy,
+                               members: members.filter { nonLeague.levels.contains($0.leagueTier.level) })
+            }
             if let superCup = DomesticCups.superCupName(for: country) {
                 // First season: the two strongest top-flight clubs.
                 let pair = seeds[country] ?? Array(members.filter { $0.leagueTier.level == 1 }
@@ -2035,10 +2039,13 @@ public final class GameState: Codable {
             return lhs.reputation > rhs.reputation
         }
         // More entrants than the cup nights allow (England's non-league
-        // clubs in the FA Cup): the smallest clubs fall in "qualifying".
+        // clubs in the FA Cup): the smallest clubs play qualifying ties for
+        // the last places in the First Round.
         let nights = SeasonCalendar.cupNights(for: kind).count
         let maxEntrants = 1 << min(nights, 12)
-        if seeded.count > maxEntrants { seeded = Array(seeded.prefix(maxEntrants)) }
+        if seeded.count > maxEntrants {
+            seeded = playCupQualifying(cupName: name, seeded: seeded, places: maxEntrants)
+        }
         let size = DomesticCups.bracketSize(for: seeded.count)
         let byeCount = size - seeded.count
         let roundCount = Int(log2(Double(size)).rounded())
@@ -2079,9 +2086,29 @@ public final class GameState: Codable {
         let date = dateForWeek(week)
         let roundName = cup.currentRoundName
         var pool = entrants.shuffled()
+        let twoLegs = roundName == "Semi-Final" && DomesticCups.hasTwoLeggedSemis(country: cup.country, kind: cup.kind)
         while pool.count >= 2 {
             let home = pool.removeFirst()
             let away = pool.removeFirst()
+            // Two-legged semi-finals: the first leg on the cup night, the
+            // second on the next date free for both clubs before the final.
+            if twoLegs, let secondSlot = freeSlotForSecondLeg(home: home, away: away, after: week, cup: cup) {
+                season.fixtures.append(Fixture(homeClubId: home, awayClubId: away, matchWeek: week, date: date,
+                                               competition: cup.name, cupRound: Self.playOffFirstLeg))
+                season.fixtures.append(Fixture(homeClubId: away, awayClubId: home, matchWeek: secondSlot,
+                                               date: dateForWeek(secondSlot), competition: cup.name,
+                                               cupRound: Self.playOffSecondLeg))
+                if let uid = userClubId, home == uid || away == uid {
+                    let opponent = home == uid ? away : home
+                    addNews(
+                        headline: "(cup.name) Semi-Final Draw",
+                        body: "We face (clubName(for: opponent)) over two legs: (home == uid ? "at home" : "away") in the first leg on (date), (home == uid ? "away" : "at home") in the second on (dateForWeek(secondSlot)). The aggregate winner goes to the final.",
+                        category: .general,
+                        sender: "(cup.name)"
+                    )
+                }
+                continue
+            }
             season.fixtures.append(Fixture(
                 homeClubId: home,
                 awayClubId: away,
@@ -2100,6 +2127,32 @@ public final class GameState: Codable {
                 )
             }
         }
+    }
+
+    /// The first date after `slot`, and before the cup's next round, on
+    /// which neither club has a match. Nil when there is none (the tie is
+    /// then played over one leg).
+    private func freeSlotForSecondLeg(home: UUID, away: UUID, after slot: Int, cup: DomesticCupState) -> Int? {
+        let nextRound = cup.currentRoundIndex + 1 < cup.roundWeeks.count ? cup.roundWeeks[cup.currentRoundIndex + 1] : slot + 12
+        guard nextRound > slot + 1 else { return nil }
+        let busy = Set(season.fixtures.filter { $0.involves(clubId: home) || $0.involves(clubId: away) }.map(.matchWeek))
+        // European ties are in the fixture list too, so they count as busy.
+        // Other cups draw their later rounds as they go, so keep off every cup night.
+        let cupNights = Set([CupKind.national, .league, .trophy, .superCup].flatMap { SeasonCalendar.cupNights(for: $0) })
+            .union(Self.europeanDomesticWeeks)
+        return ((slot + 1)..<nextRound).first { !busy.contains($0) && !cupNights.contains($0) }
+    }
+
+    /// Who won a two-legged tie: goals over both legs (the second leg went
+    /// to extra time and penalties if level, recorded as a one-goal win).
+    private func cupAggregateWinner(secondLeg: Fixture, legs: [Fixture]) -> UUID {
+        let home = secondLeg.homeClubId, away = secondLeg.awayClubId
+        guard let second = secondLeg.result else { return home }
+        let first = legs.first { $0.cupRound == Self.playOffFirstLeg && $0.homeClubId == away && $0.awayClubId == home }?.result
+        let homeTotal = second.homeGoals + (first?.awayGoals ?? 0)
+        let awayTotal = second.awayGoals + (first?.homeGoals ?? 0)
+        if homeTotal != awayTotal { return homeTotal > awayTotal ? home : away }
+        return (club(withId: home)?.reputation ?? 0) >= (club(withId: away)?.reputation ?? 0) ? home : away
     }
 
     /// Prize money for winning a tie in the given round.
@@ -2121,15 +2174,23 @@ public final class GameState: Codable {
     public func progressDomesticCups() {
         for index in domesticCups.indices where !domesticCups[index].isFinished {
             var cup = domesticCups[index]
-            let ties = season.fixtures.filter { $0.competition == cup.name && $0.cupRound == cup.currentRoundName }
-            guard !ties.isEmpty, ties.allSatisfy({ $0.isPlayed }) else { continue }
+            // A two-legged round is decided by its second legs.
+            let roundName = cup.currentRoundName
+            let legRounds: Set<String> = roundName == "Semi-Final" ? [Self.playOffFirstLeg, Self.playOffSecondLeg] : []
+            let allLegs = season.fixtures.filter {
+                $0.competition == cup.name && ($0.cupRound == roundName || legRounds.contains($0.cupRound ?? ""))
+            }
+            guard !allLegs.isEmpty, allLegs.allSatisfy({ $0.isPlayed }) else { continue }
+            let ties = allLegs.filter { $0.cupRound != Self.playOffFirstLeg }
 
             var winners: [UUID] = []
             for tie in ties {
                 // A tie can only be level if a shootout could not be staged;
                 // the higher-ranked club then goes through.
                 let winner: UUID
-                if let decided = tie.winnerClubId {
+                if tie.cupRound == Self.playOffSecondLeg {
+                    winner = cupAggregateWinner(secondLeg: tie, legs: allLegs)
+                } else if let decided = tie.winnerClubId {
                     winner = decided
                 } else {
                     let home = club(withId: tie.homeClubId)?.reputation ?? 0

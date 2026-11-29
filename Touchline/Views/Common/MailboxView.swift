@@ -53,16 +53,26 @@ public struct MailboxView: View {
                         .font(.subheadline)
                         .fontWeight(.semibold)
                     Spacer()
-                    Menu("Manage") {
-                        Button("Mark All Read") { gameState.markAllMailRead() }
-                            .disabled(gameState.unreadMailCount == 0)
-                        Button("Delete Read Messages", role: .destructive) { confirmDelete = .read }
-                        Button("Delete All Messages", role: .destructive) { confirmDelete = .all }
-                    }
-                    .font(.caption.weight(.semibold))
-                    .accessibilityLabel("Manage messages")
-                    .accessibilityHint("Mark all as read, or delete messages")
                 }
+                // Always on show: no hunting in a menu.
+                HStack(spacing: 8) {
+                    Button("Mark All Read") {
+                        gameState.markAllMailRead()
+                        announce("All messages marked read")
+                        save()
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(gameState.unreadMailCount == 0)
+                    .accessibilityLabel("Mark all messages as read")
+                    Button("Delete Read", role: .destructive) { confirmDelete = .read }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel("Delete all read messages")
+                    Button("Delete All", role: .destructive) { confirmDelete = .all }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel("Delete every message")
+                }
+                .font(.caption.weight(.semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
                 // One dropdown for what to show, instead of a row of chips.
                 Menu {
                     Picker("Show", selection: $filter) {

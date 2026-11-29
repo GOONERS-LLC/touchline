@@ -32,7 +32,7 @@ enum CommentaryLines {
     // MARK: - Chances
 
     static func chance(shooter: Player, assister: Player?, club: Club) -> [String] {
-        chanceBase(shooter: shooter, assister: assister, club: club) + MoreLines.chance(shooter: shooter, assister: assister, club: club)
+        chanceBase(shooter: shooter, assister: assister, club: club) + MoreLines.chance(shooter: shooter, assister: assister, club: club) + EvenMoreLines.chance(shooter: shooter, assister: assister, club: club)
     }
 
     static func chanceBase(shooter: Player, assister: Player?, club: Club) -> [String] {
@@ -75,7 +75,7 @@ enum CommentaryLines {
     // MARK: - Saves
 
     static func bigSave(keeper: Player, shooter: Player, keeperClub: Club) -> [String] {
-        bigSaveBase(keeper: keeper, shooter: shooter, keeperClub: keeperClub) + MoreLines.bigSave(keeper: keeper, shooter: shooter, keeperClub: keeperClub)
+        bigSaveBase(keeper: keeper, shooter: shooter, keeperClub: keeperClub) + MoreLines.bigSave(keeper: keeper, shooter: shooter, keeperClub: keeperClub) + EvenMoreLines.bigSave(keeper: keeper, shooter: shooter, keeperClub: keeperClub)
     }
 
     static func bigSaveBase(keeper: Player, shooter: Player, keeperClub: Club) -> [String] {
@@ -109,7 +109,7 @@ enum CommentaryLines {
     }
 
     static func goodSave(keeper: Player, shooter: Player) -> [String] {
-        goodSaveBase(keeper: keeper, shooter: shooter) + MoreLines.goodSave(keeper: keeper, shooter: shooter)
+        goodSaveBase(keeper: keeper, shooter: shooter) + MoreLines.goodSave(keeper: keeper, shooter: shooter) + EvenMoreLines.goodSave(keeper: keeper, shooter: shooter)
     }
 
     static func goodSaveBase(keeper: Player, shooter: Player) -> [String] {
@@ -131,7 +131,7 @@ enum CommentaryLines {
     }
 
     static func routineSave(keeper: Player, shooter: Player) -> [String] {
-        routineSaveBase(keeper: keeper, shooter: shooter) + MoreLines.routineSave(keeper: keeper, shooter: shooter)
+        routineSaveBase(keeper: keeper, shooter: shooter) + MoreLines.routineSave(keeper: keeper, shooter: shooter) + EvenMoreLines.routineSave(keeper: keeper, shooter: shooter)
     }
 
     static func routineSaveBase(keeper: Player, shooter: Player) -> [String] {
@@ -155,7 +155,7 @@ enum CommentaryLines {
     // MARK: - Misses
 
     static func bigMiss(shooter: Player, club: Club) -> [String] {
-        bigMissBase(shooter: shooter, club: club) + MoreLines.bigMiss(shooter: shooter, club: club)
+        bigMissBase(shooter: shooter, club: club) + MoreLines.bigMiss(shooter: shooter, club: club) + EvenMoreLines.bigMiss(shooter: shooter, club: club)
     }
 
     static func bigMissBase(shooter: Player, club: Club) -> [String] {
@@ -186,7 +186,7 @@ enum CommentaryLines {
     }
 
     static func woodwork(shooter: Player) -> [String] {
-        woodworkBase(shooter: shooter) + MoreLines.woodwork(shooter: shooter)
+        woodworkBase(shooter: shooter) + MoreLines.woodwork(shooter: shooter) + EvenMoreLines.woodwork(shooter: shooter)
     }
 
     static func woodworkBase(shooter: Player) -> [String] {
@@ -209,7 +209,7 @@ enum CommentaryLines {
     }
 
     static func decentMiss(shooter: Player, club: Club) -> [String] {
-        decentMissBase(shooter: shooter, club: club) + MoreLines.decentMiss(shooter: shooter, club: club)
+        decentMissBase(shooter: shooter, club: club) + MoreLines.decentMiss(shooter: shooter, club: club) + EvenMoreLines.decentMiss(shooter: shooter, club: club)
     }
 
     static func decentMissBase(shooter: Player, club: Club) -> [String] {
@@ -230,7 +230,7 @@ enum CommentaryLines {
     }
 
     static func poorMiss(shooter: Player, club: Club) -> [String] {
-        poorMissBase(shooter: shooter, club: club) + MoreLines.poorMiss(shooter: shooter, club: club)
+        poorMissBase(shooter: shooter, club: club) + MoreLines.poorMiss(shooter: shooter, club: club) + EvenMoreLines.poorMiss(shooter: shooter, club: club)
     }
 
     static func poorMissBase(shooter: Player, club: Club) -> [String] {
@@ -251,7 +251,7 @@ enum CommentaryLines {
     }
 
     static func blocked(shooter: Player, club: Club, defending: Club) -> [String] {
-        blockedBase(shooter: shooter, club: club, defending: defending) + MoreLines.blocked(shooter: shooter, club: club, defending: defending)
+        blockedBase(shooter: shooter, club: club, defending: defending) + MoreLines.blocked(shooter: shooter, club: club, defending: defending) + EvenMoreLines.blocked(shooter: shooter, club: club, defending: defending)
     }
 
     static func blockedBase(shooter: Player, club: Club, defending: Club) -> [String] {
@@ -295,7 +295,7 @@ enum CommentaryLines {
     // MARK: - Fouls
 
     static func foul(player: Player, victim: Player?, club: Club) -> [String] {
-        foulBase(player: player, victim: victim, club: club) + MoreLines.foul(player: player, victim: victim, club: club)
+        foulBase(player: player, victim: victim, club: club) + MoreLines.foul(player: player, victim: victim, club: club) + EvenMoreLines.foul(player: player, victim: victim, club: club)
     }
 
     static func foulBase(player: Player, victim: Player?, club: Club) -> [String] {
@@ -345,7 +345,7 @@ enum CommentaryLines {
     // MARK: - Cards
 
     static func yellow(player: Player, victim: Player?, club: Club) -> [String] {
-        yellowBase(player: player, victim: victim, club: club) + MoreLines.yellow(player: player, victim: victim, club: club)
+        yellowBase(player: player, victim: victim, club: club) + MoreLines.yellow(player: player, victim: victim, club: club) + EvenMoreLines.yellow(player: player, victim: victim, club: club)
     }
 
     static func yellowBase(player: Player, victim: Player?, club: Club) -> [String] {
@@ -452,7 +452,7 @@ enum CommentaryLines {
     // MARK: - Knocks and injuries
 
     static func knock(player: Player, club: Club) -> [String] {
-        knockBase(player: player, club: club) + MoreLines.knock(player: player, club: club)
+        knockBase(player: player, club: club) + MoreLines.knock(player: player, club: club) + EvenMoreLines.knock(player: player, club: club)
     }
 
     static func knockBase(player: Player, club: Club) -> [String] {
@@ -621,7 +621,7 @@ enum CommentaryLines {
 
     /// Credit for the provider.
     static func assistPraise(assister: Player, scorer: Player) -> [String] {
-        assistPraiseBase(assister: assister, scorer: scorer) + MoreLines.assistPraise(assister: assister, scorer: scorer)
+        assistPraiseBase(assister: assister, scorer: scorer) + MoreLines.assistPraise(assister: assister, scorer: scorer) + EvenMoreLines.assistPraise(assister: assister, scorer: scorer)
     }
 
     static func assistPraiseBase(assister: Player, scorer: Player) -> [String] {
@@ -642,7 +642,7 @@ enum CommentaryLines {
 
     /// The scorer's celebration.
     static func celebration(scorer: Player, club: Club) -> [String] {
-        celebrationBase(scorer: scorer, club: club) + MoreLines.celebration(scorer: scorer, club: club)
+        celebrationBase(scorer: scorer, club: club) + MoreLines.celebration(scorer: scorer, club: club) + EvenMoreLines.celebration(scorer: scorer, club: club)
     }
 
     static func celebrationBase(scorer: Player, club: Club) -> [String] {
@@ -690,7 +690,7 @@ enum CommentaryLines {
     // MARK: - The mood of the ground
 
     static func atmosphereExtra(home: Club, away: Club, minute: Int, homeGoals: Int, awayGoals: Int) -> [String] {
-        atmosphereExtraBase(home: home, away: away, minute: minute, homeGoals: homeGoals, awayGoals: awayGoals) + MoreLines.atmosphereExtra(home: home, away: away, minute: minute, homeGoals: homeGoals, awayGoals: awayGoals)
+        atmosphereExtraBase(home: home, away: away, minute: minute, homeGoals: homeGoals, awayGoals: awayGoals) + MoreLines.atmosphereExtra(home: home, away: away, minute: minute, homeGoals: homeGoals, awayGoals: awayGoals) + EvenMoreLines.atmosphereExtra(home: home, away: away, minute: minute, homeGoals: homeGoals, awayGoals: awayGoals)
     }
 
     static func atmosphereExtraBase(home: Club, away: Club, minute: Int, homeGoals: Int, awayGoals: Int) -> [String] {

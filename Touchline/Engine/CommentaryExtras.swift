@@ -82,7 +82,7 @@ extension CommentaryLines {
     // MARK: - Offside
 
     static func offside(attacker: Player, club: Club) -> [String] {
-        offsideBase(attacker: attacker, club: club) + MoreLines.offside(attacker: attacker, club: club)
+        offsideBase(attacker: attacker, club: club) + MoreLines.offside(attacker: attacker, club: club) + EvenMoreLines.offside(attacker: attacker, club: club)
     }
 
     static func offsideBase(attacker: Player, club: Club) -> [String] {
@@ -182,7 +182,7 @@ extension CommentaryLines {
     }
 
     static func cornerCleared(taker: Player, defending: Club) -> [String] {
-        cornerClearedBase(taker: taker, defending: defending) + MoreLines.cornerCleared(taker: taker, defending: defending)
+        cornerClearedBase(taker: taker, defending: defending) + MoreLines.cornerCleared(taker: taker, defending: defending) + EvenMoreLines.cornerCleared(taker: taker, defending: defending)
     }
 
     static func cornerClearedBase(taker: Player, defending: Club) -> [String] {

@@ -209,7 +209,8 @@ enum GoalLines {
                 "\(S) carries the ball 40 yards and \(opponent.name) back off. He takes the invitation and shoots, and it's in!"
             ]
         }
-        let body = (lines + moreLines(type: type, S: S, s: s, A: A, a: a, from: from, K: K, club: club, opponent: opponent)).randomElement()!
+        let body = (lines + moreLines(type: type, S: S, s: s, A: A, a: a, from: from, K: K, club: club, opponent: opponent)
+                    + GoalLinesExtra.lines(type: type, S: S, s: s, A: A, a: a, from: from, K: K, club: club, opponent: opponent)).randomElement()!
         return moment(minute: minute) + body
     }
 
