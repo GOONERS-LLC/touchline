@@ -706,31 +706,79 @@ public struct MatchEngine {
                                     config: SimulationConfig) -> Tactics {
         let opposing = setup(SideState(club: opponent), club: opponent, isHome: !isHome,
                              config: config, minute: 1, goalDiff: 0, isUserSide: false)
-        func threat(_ attack: Setup, against defence: Setup) -> Double {
-            let creation = attack.attack * 0.6 + attack.midfield * 0.4
-            let resistance = defence.defence * 0.6 + defence.midfield * 0.25 + defence.keeper * 0.15
-            let ratio = max(0.01, creation / max(1, resistance))
-            return pow(ratio, 2)
+        let pool = club.availablePlayers.sorted { $0.id.uuidString < $1.id.uuidString }
+        guard !pool.isEmpty else {
+            var candidate = club
+            candidate.autoPickStartingXI()
+            return candidate.tactics
         }
+        // Cache player/position evaluations across the formation presets.
+        let positionScores: [Position: [Double]] = Dictionary(uniqueKeysWithValues: Position.allCases.map { slot in
+            let scores: [Double] = pool.map { player in
+                let skill = ActiveMatchPlayer(player: player, slot: slot).effectiveSkill()
+                let readiness = max(0, 85 - player.matchFitness) * 0.12
+                let isKeeper = player.positions.contains(.GK)
+                let roleAdjustment = slot == .GK ? (isKeeper ? 250.0 : 0.0)
+                    : (player.primaryPosition == .GK ? -150.0 : 0.0)
+                return skill - readiness + roleAdjustment
+            }
+            return (slot, scores)
+        })
         var best = club.tactics
         var bestScore = -Double.infinity
         let original = club.tactics.formation
         for formation in [original] + FormationPreset.allCases.filter({ $0 != original }) {
+            let slots = Array(formation.defaultPositions.prefix(pool.count))
+            let assignment = LineupAssignment.bestPlayers(for: slots.map { positionScores[$0] ?? [] })
             var candidate = club
             candidate.tactics.formation = formation
-            candidate.autoPickStartingXI()
+            candidate.tactics.startingXI = assignment.map { pool[$0].id }
+            candidate.tactics.substitutes = []
             let own = setup(SideState(club: candidate), club: candidate, isHome: isHome,
                             config: config, minute: 1, goalDiff: 0, isUserSide: true)
-            let ratio = max(0.01, own.midfield / max(1, opposing.midfield))
-            let share = min(0.72, max(0.28, ratio / (1 + ratio)))
-            let score = share * threat(own, against: opposing)
-                - (1 - share) * threat(opposing, against: own)
-            if score > bestScore {
+            let share = possessionShare(own, opposing)
+            let score = projectedThreat(own, against: opposing, possession: share)
+                - projectedThreat(opposing, against: own, possession: 1 - share)
+
+            if score > bestScore + 0.0001 {
                 best = candidate.tactics
                 bestScore = score
             }
         }
-        return best
+
+        let starters = Set(best.startingXI)
+        var remaining = pool.indices.filter { !starters.contains(pool[$0].id) }
+        if let keeper = remaining.filter({ pool[$0].positions.contains(.GK) })
+            .max(by: { positionScores[.GK]![$0] < positionScores[.GK]![$1] }) {
+            best.substitutes.append(pool[keeper].id)
+            remaining.removeAll { $0 == keeper }
+        }
+
+        // Cover the outfield roles. Extra specialists have less value once
+        // their position already has a strong replacement on the bench.
+        let roles = Position.allCases.filter { $0 != .GK && best.formation.defaultPositions.contains($0) }
+        var coverage = roles.map { _ in 0.0 }
+        while best.substitutes.count < 7, !remaining.isEmpty {
+            let outfield = remaining.filter { pool[$0].primaryPosition != .GK }
+            func benchValue(_ index: Int) -> Double {
+                let scores = roles.enumerated().map { offset, slot in
+                    max(0, positionScores[slot]![index] - coverage[offset])
+                }
+                return (scores.max() ?? 0) + scores.reduce(0, +) * 0.25
+                    + Double(pool[index].overall) * 0.05
+            }
+            let eligible = outfield.isEmpty ? remaining : outfield
+            guard let pick = eligible.max(by: { benchValue($0) < benchValue($1) }) else { break }
+            best.substitutes.append(pool[pick].id)
+            remaining.removeAll { $0 == pick }
+            for (index, slot) in roles.enumerated() {
+                coverage[index] = max(coverage[index], positionScores[slot]![pick])
+            }
+        }
+        var selected = club
+        selected.tactics = best
+        selected.updateLineupRoles()
+        return selected.tactics
     }
 
     private static func mentalityIndex(_ m: Mentality) -> Int {
@@ -750,6 +798,29 @@ public struct MatchEngine {
 
     private static func softCap(_ ratio: Double, _ cap: Double) -> Double {
         exp(cap * tanh(log(max(0.01, ratio)) / cap))
+    }
+
+    private static func possessionShare(_ home: Setup, _ away: Setup) -> Double {
+        func possessionStrength(_ s: Setup) -> Double {
+            var v = s.midfield * s.tactics.passingStyle.possessionMultiplier
+            switch s.tactics.pressing { case .low: v *= 0.95; case .medium: break; case .high: v *= 1.04 }
+            switch s.tactics.tempo { case .slow: v *= 1.03; case .normal: break; case .fast: v *= 0.97 }
+            v *= 1.0 + 0.01 * Double(s.mentality - 2)   // attacking sides commit more men forward on the ball
+            return max(1, v)
+        }
+        let ratio = pow(possessionStrength(home) / possessionStrength(away), Tuning.possessionExponent)
+        let logit = Tuning.possessionCap * tanh(log(ratio) / Tuning.possessionCap)
+        return min(0.72, max(0.28, 1.0 / (1.0 + exp(-logit))))
+    }
+
+    private static func projectedThreat(_ att: Setup, against def: Setup, possession: Double) -> Double {
+        let attack = attackingProfile(att, def)
+        let shotQuality = pow(attack.ratio, 0.9) * exp(attack.xgShift)
+        let counterRatio = softCap((att.attack * 0.7 + att.midfield * 0.3) / max(1, def.defence * 0.8 + def.midfield * 0.2), Tuning.threatCap)
+        let counterQuality = pow(counterRatio, 0.9) * exp(0.45)
+        let openPlay = possession * attack.shotChance * shotQuality
+        let counter = (1 - possession) * counterChance(possessing: def, countering: att) * counterQuality
+        return (openPlay + counter) * goalkeeperConversionFactor(def.keeper)
     }
 
     private static func playMinute(_ minute: Int, state: inout PausedMatch, homeClub: Club, awayClub: Club, config: SimulationConfig) {
@@ -781,17 +852,7 @@ public struct MatchEngine {
         let away = setup(state.away, club: awayClub, isHome: false, config: config, minute: minute,
                          goalDiff: state.away.goals - state.home.goals, isUserSide: userIsAway)
 
-        // Who has the ball.
-        func possessionStrength(_ s: Setup) -> Double {
-            var v = s.midfield * s.tactics.passingStyle.possessionMultiplier
-            switch s.tactics.pressing { case .low: v *= 0.95; case .medium: break; case .high: v *= 1.04 }
-            switch s.tactics.tempo { case .slow: v *= 1.03; case .normal: break; case .fast: v *= 0.97 }
-            v *= 1.0 + 0.01 * Double(s.mentality - 2)   // attacking sides commit more men forward on the ball
-            return max(1, v)
-        }
-        let ratio = pow(possessionStrength(home) / possessionStrength(away), Tuning.possessionExponent)
-        let logit = Tuning.possessionCap * tanh(log(ratio) / Tuning.possessionCap)
-        let homeShare = min(0.72, max(0.28, 1.0 / (1.0 + exp(-logit))))
+        let homeShare = possessionShare(home, away)
         let homeHasBall = Double.random(in: 0..<1) < homeShare
         if homeHasBall {
             state.home.possessionMinutes += 1; state.away.defendingMinutes += 1
@@ -847,17 +908,8 @@ public struct MatchEngine {
         }
     }
 
-    private static func attackingMinute(
-        attackerIsHome: Bool,
-        att: Setup,
-        def: Setup,
-        state: inout PausedMatch,
-        homeClub: Club,
-        awayClub: Club,
-        minute: Int,
-        config: SimulationConfig,
-        marginModifier: Double
-    ) {
+    private static func attackingProfile(_ att: Setup, _ def: Setup)
+        -> (ratio: Double, shotChance: Double, xgShift: Double, corners: Double, offsides: Double) {
         let attTactics = att.tactics
         let defTactics = def.tactics
         let attM = mentalityEffects[att.mentality]
@@ -896,8 +948,37 @@ public struct MatchEngine {
         case .narrow: shotMod *= 0.95; cornerMod *= 1.1
         }
 
-        let pShot = Tuning.shotBase * pow(r, Tuning.shotExponent) * attM.make * defM.concede * shotMod * marginModifier
-        if Double.random(in: 0..<1) < pShot {
+        let pShot = Tuning.shotBase * pow(r, Tuning.shotExponent) * attM.make * defM.concede * shotMod
+        return (r, pShot, xgShift, cornerMod, offsideMod)
+    }
+
+    private static func counterChance(possessing: Setup, countering: Setup) -> Double {
+        var chance = Tuning.counterBase * mentalityEffects[possessing.mentality].exposure
+        chance *= pow(max(40, countering.pace) / 70.0, 2)
+        if countering.mentality <= 1 { chance *= 1.2 }
+        if countering.tactics.passingStyle == .direct { chance *= 1.2 }
+        if countering.tactics.pressing == .low { chance *= 1.1 }
+        return chance
+    }
+
+    private static func goalkeeperConversionFactor(_ keeper: Double) -> Double {
+        min(1.3, max(0.72, 1.0 - (keeper - 65.0) * 0.01))
+    }
+
+    private static func attackingMinute(
+        attackerIsHome: Bool,
+        att: Setup,
+        def: Setup,
+        state: inout PausedMatch,
+        homeClub: Club,
+        awayClub: Club,
+        minute: Int,
+        config: SimulationConfig,
+        marginModifier: Double
+    ) {
+        let defTactics = def.tactics
+        let (r, pShot, xgShift, cornerMod, offsideMod) = attackingProfile(att, def)
+        if Double.random(in: 0..<1) < pShot * marginModifier {
             openPlayShot(attackerIsHome: attackerIsHome, ratio: r, xgShift: xgShift, isCounter: false,
                          state: &state, homeClub: homeClub, awayClub: awayClub, minute: minute, keeper: def.keeper)
         } else {
@@ -926,11 +1007,7 @@ public struct MatchEngine {
         }
 
         // Counter-attack: a side committed forward leaves space behind.
-        var counter = Tuning.counterBase * attM.exposure
-        counter *= pow(max(40, def.pace) / 70.0, 2)
-        if def.mentality <= 1 { counter *= 1.2 }
-        if defTactics.passingStyle == .direct { counter *= 1.2 }
-        if defTactics.pressing == .low { counter *= 1.1 }
+        let counter = counterChance(possessing: att, countering: def)
         if Double.random(in: 0..<1) < counter * marginModifier {
             let counterRatio = softCap((def.attack * 0.7 + def.midfield * 0.3) / max(1, att.defence * 0.8 + att.midfield * 0.2), Tuning.threatCap)
             openPlayShot(attackerIsHome: !attackerIsHome, ratio: counterRatio, xgShift: 0.45, isCounter: true,
@@ -1081,7 +1158,7 @@ public struct MatchEngine {
 
         let finishing = Double(shooter.attributes.shooting) * 0.6 + Double(shooter.attributes.composure) * 0.4
         let finish = min(1.3, max(0.7, 1.0 + (finishing - 65.0) * 0.01))
-        let keeperFactor = min(1.3, max(0.72, 1.0 - (keeper - 65.0) * 0.01))
+        let keeperFactor = goalkeeperConversionFactor(keeper)
         let pGoal = min(0.95, xg / (1.0 - blockRate) * finish * keeperFactor)
         let gkIdx = keeperIndex(defSide)
 

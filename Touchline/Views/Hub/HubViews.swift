@@ -337,11 +337,22 @@ public struct DashboardView: View {
                     ])
                 } label: { HubTile(title: "Club", icon: "building.2.fill") }
                 NavigationLink {
-                    HubGroupView(title: "Manager", rows: [
-                        .screen("My Profile", "person.crop.circle", .managerProfile),
-                        .screen(gameState.jobOffers.isEmpty ? "Job Offers" : "Job Offers (\(gameState.jobOffers.count))", "briefcase.fill", .jobOffers),
-                        .screen("Settings", "gearshape.fill", .settings)
-                    ])
+                    List {
+                        NavigationLink {
+                            ManagerProfileView(fromManagerHub: true)
+                        } label: {
+                            Label("My Profile", systemImage: "person.crop.circle")
+                        }
+                        NavigationLink {
+                            JobOffersView(fromManagerHub: true)
+                        } label: {
+                            Label(gameState.jobOffers.isEmpty ? "Job Offers" : "Job Offers (\(gameState.jobOffers.count))",
+                                  systemImage: "briefcase.fill")
+                        }
+                    }
+                    .stadiumBackground()
+                    .navigationTitle("Manager")
+                    .navigationBarTitleDisplayMode(.inline)
                 } label: { HubTile(title: "Manager", icon: "person.crop.circle", badge: gameState.jobOffers.count) }
             }
         }
