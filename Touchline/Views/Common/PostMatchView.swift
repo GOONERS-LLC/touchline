@@ -130,7 +130,7 @@ public struct PostMatchView: View {
         let goals = res.homeGoals + res.awayGoals > 0
             ? " Goals: \([scorers(true), scorers(false)].filter { !$0.isEmpty }.joined(separator: "; "))."
             : ""
-        return "Full time. \(home.name) \(res.homeGoals), \(away.name) \(res.awayGoals).\(verdict)\(goals)"
+        return "Full time. \(home.name) \(res.playedHomeGoals), \(away.name) \(res.playedAwayGoals)\(res.spokenPenalties).\(verdict)\(goals)"
     }
 
     /// Crests and names either side of a big score, with each side's scorers
@@ -151,11 +151,16 @@ public struct PostMatchView: View {
             HStack(alignment: .top, spacing: 8) {
                 teamColumn(home, scorers: homeScorers)
                 VStack(spacing: 4) {
-                    Text("\(res.homeGoals) - \(res.awayGoals)")
+                    Text("\(res.playedHomeGoals) - \(res.playedAwayGoals)")
                         .font(.system(size: 46, weight: .heavy, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.white)
                         .fixedSize()
+                    if let hp = res.homePenalties, let ap = res.awayPenalties {
+                        Text("\(hp)-\(ap) on penalties")
+                            .font(.subheadline.weight(.heavy))
+                            .foregroundStyle(.white)
+                    }
                     Text("Full time")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(.white.opacity(0.75))
@@ -202,7 +207,7 @@ public struct PostMatchView: View {
             events.map { "\(playerName($0.playerId) ?? "unknown") \($0.minute) minutes\($0.type == .penalty ? ", penalty" : $0.type == .ownGoal ? ", own goal" : "")" }
                 .joined(separator: ", ")
         }
-        var text = "Full time. \(home.name) \(res.homeGoals), \(away.name) \(res.awayGoals)."
+        var text = "Full time. \(home.name) \(res.playedHomeGoals), \(away.name) \(res.playedAwayGoals)\(res.spokenPenalties)."
         if outcome == "W" { text += " Victory." } else if outcome == "L" { text += " Defeat." } else if outcome == "D" { text += " Draw." }
         let h = res.goalEvents.filter { $0.isHomeTeam }, a = res.goalEvents.filter { !$0.isHomeTeam }
         if !h.isEmpty { text += " \(home.name) scorers: \(scorers(h))." }
@@ -251,7 +256,7 @@ public struct PostMatchView: View {
     /// happened. Goals keep their scorer, assist and description.
     @ViewBuilder
     private func matchFactsCard(res: MatchResult, home: Club, away: Club) -> some View {
-        let kinds: Set<MatchEventType> = [.goal, .penalty, .ownGoal, .yellowCard, .redCard, .secondYellow, .injury, .substitution]
+        let kinds: Set<MatchEventType> = [.goal, .penalty, .ownGoal, .yellowCard, .redCard, .secondYellow, .injury, .substitution, .penaltyShootout]
         let goalIds = Set(res.goalEvents.map(\.id))
         let rows: [(event: MatchEvent, score: String?)] = {
             var homeGoals = 0, awayGoals = 0
@@ -556,7 +561,7 @@ public struct PostMatchView: View {
                             Text(entry.homeName)
                                 .font(.subheadline)
                                 .frame(maxWidth: .infinity, alignment: .trailing)
-                            Text("\(entry.result.homeGoals) – \(entry.result.awayGoals)")
+                            Text(entry.result.scoreLine)
                                 .font(.subheadline.weight(.bold).monospacedDigit())
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 3)

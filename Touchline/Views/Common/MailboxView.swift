@@ -14,6 +14,29 @@ public struct MailboxView: View {
     @Environment(GameState.self) private var gameState
     @State private var filter: NewsCategory?
     @State private var unreadOnly = false
+    @State private var confirmDelete: DeleteScope?
+
+    enum DeleteScope { case read, all }
+
+    private func toggleRead(_ item: NewsItem) {
+        if item.isRead { gameState.markMailUnread(id: item.id) } else { gameState.markMailRead(id: item.id) }
+        announce(item.isRead ? "Marked unread" : "Marked read")
+        save()
+    }
+
+    private func delete(_ item: NewsItem) {
+        gameState.deleteMail(id: item.id)
+        announce("Message deleted")
+        save()
+    }
+
+    private func announce(_ text: String) {
+        UIAccessibility.post(notification: .announcement, argument: text)
+    }
+
+    private func save() {
+        try? SaveManager.shared.autoSave(gameState: gameState)
+    }
 
     private var items: [NewsItem] {
         var result = gameState.news.filter { $0.isInboxMessage }
@@ -30,12 +53,15 @@ public struct MailboxView: View {
                         .font(.subheadline)
                         .fontWeight(.semibold)
                     Spacer()
-                    Button("Mark All Read") {
-                        gameState.markAllMailRead()
+                    Menu("Manage") {
+                        Button("Mark All Read") { gameState.markAllMailRead() }
+                            .disabled(gameState.unreadMailCount == 0)
+                        Button("Delete Read Messages", role: .destructive) { confirmDelete = .read }
+                        Button("Delete All Messages", role: .destructive) { confirmDelete = .all }
                     }
-                    .font(.caption)
-                    .disabled(gameState.unreadMailCount == 0)
-                    .accessibilityLabel("Mark all messages as read")
+                    .font(.caption.weight(.semibold))
+                    .accessibilityLabel("Manage messages")
+                    .accessibilityHint("Mark all as read, or delete messages")
                 }
                 // One dropdown for what to show, instead of a row of chips.
                 Menu {
@@ -77,12 +103,40 @@ public struct MailboxView: View {
                                 MailSubjectRow(item: item)
                             }
                             .listRowBackground(item.isRead ? Color.gfSurface : Color(hex: "1E3E70"))
+                            // Swipe left to delete, right to mark read or
+                            // unread. VoiceOver offers the same as actions.
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button("Delete", role: .destructive) { delete(item) }
+                            }
+                            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                Button(item.isRead ? "Mark Unread" : "Mark Read") { toggleRead(item) }
+                                    .tint(.blue)
+                            }
+                            .contextMenu {
+                                Button(item.isRead ? "Mark Unread" : "Mark Read") { toggleRead(item) }
+                                Button("Delete", role: .destructive) { delete(item) }
+                            }
+                            .accessibilityAction(named: item.isRead ? "Mark unread" : "Mark read") { toggleRead(item) }
+                            .accessibilityAction(named: "Delete") { delete(item) }
                         }
                     }
                 }
             }
         }
         .listRowSpacing(8)
+        .confirmationDialog(confirmDelete == .all ? "Delete every message?" : "Delete all read messages?",
+                            isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }),
+                            titleVisibility: .visible) {
+            Button(confirmDelete == .all ? "Delete All" : "Delete Read", role: .destructive) {
+                gameState.deleteAllMail(readOnly: confirmDelete == .read)
+                announce(confirmDelete == .all ? "All messages deleted" : "Read messages deleted")
+                confirmDelete = nil
+                save()
+            }
+            Button("Cancel", role: .cancel) { confirmDelete = nil }
+        } message: {
+            Text("Deleted messages can't be brought back.")
+        }
         .stadiumBackground()
         .navigationTitle("Messages")
         .navigationBarTitleDisplayMode(.inline)
@@ -195,14 +249,34 @@ struct MailSubjectRow: View {
 /// One message in full, with its actions; opening it marks it read.
 struct MailDetailView: View {
     @Environment(GameState.self) private var gameState
+    @Environment(\.dismiss) private var dismiss
     let item: NewsItem
 
     var body: some View {
         ScrollView {
-            MailRow(item: item)
-                .padding()
-                .gfCard()
-                .padding()
+            VStack(spacing: 12) {
+                MailRow(item: item)
+                    .padding()
+                    .gfCard()
+                HStack(spacing: 12) {
+                    Button("Mark Unread") {
+                        gameState.markMailUnread(id: item.id)
+                        try? SaveManager.shared.autoSave(gameState: gameState)
+                        dismiss()
+                    }
+                    .buttonStyle(.gfOutline)
+                    .accessibilityHint("Marks this message unread and goes back to the inbox")
+                    Button("Delete") {
+                        dismiss()
+                        gameState.deleteMail(id: item.id)
+                        try? SaveManager.shared.autoSave(gameState: gameState)
+                        UIAccessibility.post(notification: .announcement, argument: "Message deleted")
+                    }
+                    .buttonStyle(.gfDanger)
+                    .accessibilityHint("Deletes this message and goes back to the inbox")
+                }
+            }
+            .padding()
         }
         .stadiumBackground()
         .navigationTitle(item.sender)
@@ -447,7 +521,7 @@ public struct MatchHistoryView: View {
             }
             Spacer()
             if fixture.isPlayed {
-                Text("\(goalsFor) - \(goalsAgainst)")
+                Text("\(goalsFor) - \(goalsAgainst)\(penaltiesNote)")
                     .font(.title3.monospacedDigit())
                     .fontWeight(.bold)
             }
@@ -476,10 +550,18 @@ public struct MatchResultRow: View {
 
     private var isHome: Bool { fixture.homeClubId == userClub.id }
     private var result: MatchResult? { fixture.isPlayed ? fixture.result : nil }
-    private var goalsFor: Int { result.map { isHome ? $0.homeGoals : $0.awayGoals } ?? 0 }
-    private var goalsAgainst: Int { result.map { isHome ? $0.awayGoals : $0.homeGoals } ?? 0 }
+    private var goalsFor: Int { result.map { isHome ? $0.playedHomeGoals : $0.playedAwayGoals } ?? 0 }
+    private var goalsAgainst: Int { result.map { isHome ? $0.playedAwayGoals : $0.playedHomeGoals } ?? 0 }
+    /// "(4-3 pens)" from this side's point of view, when it went to penalties.
+    private var penaltiesNote: String {
+        guard let r = result, let h = r.homePenalties, let a = r.awayPenalties else { return "" }
+        return isHome ? " (\(h)-\(a) pens)" : " (\(a)-\(h) pens)"
+    }
     private var outcome: String {
-        guard result != nil else { return isHome ? "H" : "A" }
+        guard let result else { return isHome ? "H" : "A" }
+        if let h = result.homePenalties, let a = result.awayPenalties {
+            return (isHome ? h > a : a > h) ? "W" : "L"
+        }
         if goalsFor > goalsAgainst { return "W" }
         if goalsFor < goalsAgainst { return "L" }
         return "D"
@@ -527,7 +609,7 @@ public struct MatchResultRow: View {
             Spacer()
 
             if result != nil {
-                Text("\(goalsFor) - \(goalsAgainst)")
+                Text("\(goalsFor) - \(goalsAgainst)\(penaltiesNote)")
                     .font(.title3.monospacedDigit())
                     .fontWeight(.bold)
             }
@@ -535,7 +617,7 @@ public struct MatchResultRow: View {
         .padding(.vertical, 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(result != nil
-            ? "\(outcome == "W" ? "Won" : outcome == "L" ? "Lost" : "Drew") \(goalsFor) \(goalsAgainst) \(isHome ? "at home to" : "away to") \(opponent?.name ?? "opponent"). \(competitionLabel). \(fixture.date)."
+            ? "\(outcome == "W" ? "Won" : outcome == "L" ? "Lost" : "Drew") \(goalsFor) \(goalsAgainst)\(penaltiesNote.isEmpty ? "" : " after penalties\(penaltiesNote)") \(isHome ? "at home to" : "away to") \(opponent?.name ?? "opponent"). \(competitionLabel). \(fixture.date)."
             : "\(isHome ? "Home to" : "Away to") \(opponent?.name ?? "opponent"), \(competitionLabel), \(fixture.date).")
     }
 }
@@ -758,8 +840,8 @@ struct FixtureCardRow: View {
                 Spacer()
                 VStack(spacing: 2) {
                     if let result {
-                        Text("\(result.homeGoals) - \(result.awayGoals)")
-                            .font(.gfDisplay(22).monospacedDigit())
+                        Text(result.scoreLine)
+                            .font(.gfDisplay(result.wentToPenalties ? 16 : 22).monospacedDigit())
                             .foregroundStyle(outcome == "W" ? Color.gfMint : outcome == "L" ? Color.gfCoral : .white)
                     } else {
                         Image(systemName: fixture.isEuropean ? "star.circle.fill" : (fixture.cupRound != nil ? "trophy.fill" : "soccerball")).accessibilityHidden(true)
@@ -791,7 +873,7 @@ struct FixtureCardRow: View {
         let when = DashboardView.longDate(fixture.date)
         if let result {
             let word = outcome == "W" ? "won" : outcome == "L" ? "lost" : "drew"
-            return "\(fixture.competition), \(when): \(h) \(result.homeGoals), \(a) \(result.awayGoals). You \(word)."
+            return "\(fixture.competition), \(when): \(h) \(result.playedHomeGoals), \(a) \(result.playedAwayGoals)\(result.spokenPenalties). You \(word)."
         }
         return "\(fixture.competition), \(when): \(h) versus \(a)\(derbyName.map { ", \($0)" } ?? "")."
     }

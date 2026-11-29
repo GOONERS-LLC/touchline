@@ -2030,10 +2030,15 @@ public final class GameState: Codable {
     /// Builds one knockout cup from `members` on its kind's cup nights.
     private func addKnockoutCup(country: LeagueCountry, name: String, kind: CupKind, members: [Club]) {
         guard members.count >= 4 else { return }
-        let seeded = members.sorted { lhs, rhs in
+        var seeded = members.sorted { lhs, rhs in
             if lhs.leagueTier.level != rhs.leagueTier.level { return lhs.leagueTier.level < rhs.leagueTier.level }
             return lhs.reputation > rhs.reputation
         }
+        // More entrants than the cup nights allow (England's non-league
+        // clubs in the FA Cup): the smallest clubs fall in "qualifying".
+        let nights = SeasonCalendar.cupNights(for: kind).count
+        let maxEntrants = 1 << min(nights, 12)
+        if seeded.count > maxEntrants { seeded = Array(seeded.prefix(maxEntrants)) }
         let size = DomesticCups.bracketSize(for: seeded.count)
         let byeCount = size - seeded.count
         let roundCount = Int(log2(Double(size)).rounded())
@@ -6149,6 +6154,22 @@ public final class GameState: Codable {
     public func markMailRead(id: UUID) {
         guard let idx = news.firstIndex(where: { $0.id == id }) else { return }
         news[idx].isRead = true
+    }
+
+    /// Marks a single message as unread again.
+    public func markMailUnread(id: UUID) {
+        guard let idx = news.firstIndex(where: { $0.id == id }) else { return }
+        news[idx].isRead = false
+    }
+
+    /// Deletes one inbox message.
+    public func deleteMail(id: UUID) {
+        news.removeAll { $0.id == id && $0.isInboxMessage }
+    }
+
+    /// Deletes inbox messages: all of them, or only those already read.
+    public func deleteAllMail(readOnly: Bool) {
+        news.removeAll { $0.isInboxMessage && (!readOnly || $0.isRead) }
     }
 
     /// Seeds the manager's inbox with the board's welcome and season objectives the

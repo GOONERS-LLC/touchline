@@ -4209,14 +4209,9 @@ public struct SettingsView: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Done") {
-                    if gameState.userClub != nil {
-                        gameState.currentScreen = .dashboard
-                    } else {
-                        gameState.currentScreen = .mainMenu
-                    }
-                }
-                .accessibilityLabel("Close settings")
+                // Settings live on the main menu only, so Done goes back there.
+                Button("Done") { gameState.currentScreen = .mainMenu }
+                    .accessibilityLabel("Close settings")
             }
         }
         .alert(isPresented: $showAlert) {

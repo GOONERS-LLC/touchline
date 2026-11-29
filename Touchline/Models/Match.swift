@@ -26,6 +26,35 @@ public struct MatchResult: Codable, Identifiable, Hashable {
     public var awayStats: MatchStats
     public var playerRatings: [UUID: Double]  // Player UUID -> Match Rating (1.0 to 10.0)
     public var manOfTheMatch: UUID?
+    /// Penalty shootout score, when the tie went to penalties. The winner
+    /// is also recorded as winning by one goal (homeGoals/awayGoals), which
+    /// the rest of the game uses to decide who went through.
+    public var homePenalties: Int?
+    public var awayPenalties: Int?
+
+    public var wentToPenalties: Bool { homePenalties != nil && awayPenalties != nil }
+
+    /// Goals actually scored in the match, without the shootout's extra one.
+    public var playedHomeGoals: Int {
+        guard let h = homePenalties, let a = awayPenalties, h > a else { return homeGoals }
+        return homeGoals - 1
+    }
+    public var playedAwayGoals: Int {
+        guard let h = homePenalties, let a = awayPenalties, a > h else { return awayGoals }
+        return awayGoals - 1
+    }
+
+    /// "2 - 2" or "1 - 1 (4-3 pens)".
+    public var scoreLine: String {
+        guard let h = homePenalties, let a = awayPenalties else { return "\(homeGoals) - \(awayGoals)" }
+        return "\(playedHomeGoals) - \(playedAwayGoals) (\(h)-\(a) pens)"
+    }
+
+    /// For VoiceOver, appended after the score: ", 4 3 on penalties".
+    public var spokenPenalties: String {
+        guard let h = homePenalties, let a = awayPenalties else { return "" }
+        return ", \(h) \(a) on penalties"
+    }
     
     public init(
         id: UUID = UUID(),
@@ -68,6 +97,7 @@ public struct MatchResult: Codable, Identifiable, Hashable {
     private enum CodingKeys: String, CodingKey {
         case id, homeClubId, awayClubId, homeGoals, awayGoals, events, matchWeek
         case competition, date, attendance, homeStats, awayStats, playerRatings, manOfTheMatch
+        case homePenalties, awayPenalties
     }
 
     public init(from decoder: Decoder) throws {
@@ -86,6 +116,8 @@ public struct MatchResult: Codable, Identifiable, Hashable {
         awayStats = try c.decodeIfPresent(MatchStats.self, forKey: .awayStats) ?? .empty
         playerRatings = try c.decodeIfPresent([UUID: Double].self, forKey: .playerRatings) ?? [:]
         manOfTheMatch = try c.decodeIfPresent(UUID.self, forKey: .manOfTheMatch)
+        homePenalties = try c.decodeIfPresent(Int.self, forKey: .homePenalties)
+        awayPenalties = try c.decodeIfPresent(Int.self, forKey: .awayPenalties)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -104,6 +136,8 @@ public struct MatchResult: Codable, Identifiable, Hashable {
         if awayStats != .empty { try c.encode(awayStats, forKey: .awayStats) }
         if !playerRatings.isEmpty { try c.encode(playerRatings, forKey: .playerRatings) }
         try c.encodeIfPresent(manOfTheMatch, forKey: .manOfTheMatch)
+        try c.encodeIfPresent(homePenalties, forKey: .homePenalties)
+        try c.encodeIfPresent(awayPenalties, forKey: .awayPenalties)
     }
 
     // MARK: - Computed Properties

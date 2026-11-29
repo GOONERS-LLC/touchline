@@ -32,6 +32,10 @@ enum CommentaryLines {
     // MARK: - Chances
 
     static func chance(shooter: Player, assister: Player?, club: Club) -> [String] {
+        chanceBase(shooter: shooter, assister: assister, club: club) + MoreLines.chance(shooter: shooter, assister: assister, club: club)
+    }
+
+    static func chanceBase(shooter: Player, assister: Player?, club: Club) -> [String] {
         let s = shooter.fullName, l = shooter.lastName, c = club.name
         let a = assister?.fullName ?? "a team-mate"
         return [
@@ -71,6 +75,10 @@ enum CommentaryLines {
     // MARK: - Saves
 
     static func bigSave(keeper: Player, shooter: Player, keeperClub: Club) -> [String] {
+        bigSaveBase(keeper: keeper, shooter: shooter, keeperClub: keeperClub) + MoreLines.bigSave(keeper: keeper, shooter: shooter, keeperClub: keeperClub)
+    }
+
+    static func bigSaveBase(keeper: Player, shooter: Player, keeperClub: Club) -> [String] {
         let k = keeper.fullName, kl = keeper.lastName, s = shooter.fullName
         return [
             "WHAT A REFLEX STOP! \(s) looked certain to score from point-blank range, but \(k) flung out a strong hand to tip it over!",
@@ -101,6 +109,10 @@ enum CommentaryLines {
     }
 
     static func goodSave(keeper: Player, shooter: Player) -> [String] {
+        goodSaveBase(keeper: keeper, shooter: shooter) + MoreLines.goodSave(keeper: keeper, shooter: shooter)
+    }
+
+    static func goodSaveBase(keeper: Player, shooter: Player) -> [String] {
         let k = keeper.fullName, s = shooter.fullName
         return [
             "\(s) gets a clean strike away from inside the box, but \(k) is down well to push it round the post.",
@@ -119,6 +131,10 @@ enum CommentaryLines {
     }
 
     static func routineSave(keeper: Player, shooter: Player) -> [String] {
+        routineSaveBase(keeper: keeper, shooter: shooter) + MoreLines.routineSave(keeper: keeper, shooter: shooter)
+    }
+
+    static func routineSaveBase(keeper: Player, shooter: Player) -> [String] {
         let k = keeper.fullName, s = shooter.fullName
         return [
             "\(s) tries his luck from distance. Straight at \(k), who gathers comfortably.",
@@ -139,6 +155,10 @@ enum CommentaryLines {
     // MARK: - Misses
 
     static func bigMiss(shooter: Player, club: Club) -> [String] {
+        bigMissBase(shooter: shooter, club: club) + MoreLines.bigMiss(shooter: shooter, club: club)
+    }
+
+    static func bigMissBase(shooter: Player, club: Club) -> [String] {
         let s = shooter.fullName, l = shooter.lastName, c = club.name
         return [
             "HOW DID HE MISS THAT?! The ball was served on a plate inside the six-yard box, but \(s) somehow skewed it wide!",
@@ -166,6 +186,10 @@ enum CommentaryLines {
     }
 
     static func woodwork(shooter: Player) -> [String] {
+        woodworkBase(shooter: shooter) + MoreLines.woodwork(shooter: shooter)
+    }
+
+    static func woodworkBase(shooter: Player) -> [String] {
         let s = shooter.fullName, l = shooter.lastName
         return [
             "OFF THE BAR! \(s) crashes a thunderbolt against the crossbar! The frame is still shaking as it's scrambled clear.",
@@ -185,6 +209,10 @@ enum CommentaryLines {
     }
 
     static func decentMiss(shooter: Player, club: Club) -> [String] {
+        decentMissBase(shooter: shooter, club: club) + MoreLines.decentMiss(shooter: shooter, club: club)
+    }
+
+    static func decentMissBase(shooter: Player, club: Club) -> [String] {
         let s = shooter.fullName
         return [
             "\(s) finds a yard of space in the box but drags his shot wide of the far post.",
@@ -202,6 +230,10 @@ enum CommentaryLines {
     }
 
     static func poorMiss(shooter: Player, club: Club) -> [String] {
+        poorMissBase(shooter: shooter, club: club) + MoreLines.poorMiss(shooter: shooter, club: club)
+    }
+
+    static func poorMissBase(shooter: Player, club: Club) -> [String] {
         let s = shooter.fullName
         return [
             "\(s) has a go from 30 yards. It sails well over.",
@@ -219,6 +251,10 @@ enum CommentaryLines {
     }
 
     static func blocked(shooter: Player, club: Club, defending: Club) -> [String] {
+        blockedBase(shooter: shooter, club: club, defending: defending) + MoreLines.blocked(shooter: shooter, club: club, defending: defending)
+    }
+
+    static func blockedBase(shooter: Player, club: Club, defending: Club) -> [String] {
         let s = shooter.fullName, d = defending.name
         return [
             "\(s) shapes to shoot from inside the area, but a \(d) defender throws himself in the way.",
@@ -237,6 +273,10 @@ enum CommentaryLines {
     }
 
     static func freeKickSaved(taker: Player) -> [String] {
+        freeKickSavedBase(taker: taker) + MoreLines.freeKickSaved(taker: taker)
+    }
+
+    static func freeKickSavedBase(taker: Player) -> [String] {
         let t = taker.fullName
         return [
             "\(t) curls the free kick over the wall, but the keeper is equal to it.",
@@ -255,6 +295,10 @@ enum CommentaryLines {
     // MARK: - Fouls
 
     static func foul(player: Player, victim: Player?, club: Club) -> [String] {
+        foulBase(player: player, victim: victim, club: club) + MoreLines.foul(player: player, victim: victim, club: club)
+    }
+
+    static func foulBase(player: Player, victim: Player?, club: Club) -> [String] {
         let p = player.fullName, l = player.lastName, c = club.name
         let v = victim?.fullName ?? "his opponent"
         let vl = victim?.lastName ?? "the attacker"
@@ -301,6 +345,10 @@ enum CommentaryLines {
     // MARK: - Cards
 
     static func yellow(player: Player, victim: Player?, club: Club) -> [String] {
+        yellowBase(player: player, victim: victim, club: club) + MoreLines.yellow(player: player, victim: victim, club: club)
+    }
+
+    static func yellowBase(player: Player, victim: Player?, club: Club) -> [String] {
         let p = player.fullName, l = player.lastName, c = club.name
         let v = victim?.fullName ?? "his opponent"
         return [
@@ -336,6 +384,10 @@ enum CommentaryLines {
     }
 
     static func straightRed(player: Player, victim: Player?, club: Club) -> [String] {
+        straightRedBase(player: player, victim: victim, club: club) + MoreLines.straightRed(player: player, victim: victim, club: club)
+    }
+
+    static func straightRedBase(player: Player, victim: Player?, club: Club) -> [String] {
         let p = player.fullName, c = club.name
         let v = victim?.fullName ?? "his opponent"
         return [
@@ -357,6 +409,10 @@ enum CommentaryLines {
     }
 
     static func secondYellow(player: Player, victim: Player?, club: Club) -> [String] {
+        secondYellowBase(player: player, victim: victim, club: club) + MoreLines.secondYellow(player: player, victim: victim, club: club)
+    }
+
+    static func secondYellowBase(player: Player, victim: Player?, club: Club) -> [String] {
         let p = player.fullName, l = player.lastName, c = club.name
         let v = victim?.fullName ?? "his opponent"
         return [
@@ -376,6 +432,10 @@ enum CommentaryLines {
     }
 
     static func timeWasting(player: Player, club: Club) -> [String] {
+        timeWastingBase(player: player, club: club) + MoreLines.timeWasting(player: player, club: club)
+    }
+
+    static func timeWastingBase(player: Player, club: Club) -> [String] {
         let p = player.fullName, c = club.name
         return [
             "\(p) takes an age over the restart and the referee has seen enough. Booked for time-wasting.",
@@ -392,6 +452,10 @@ enum CommentaryLines {
     // MARK: - Knocks and injuries
 
     static func knock(player: Player, club: Club) -> [String] {
+        knockBase(player: player, club: club) + MoreLines.knock(player: player, club: club)
+    }
+
+    static func knockBase(player: Player, club: Club) -> [String] {
         let p = player.fullName, c = club.name
         return [
             "\(p) needs treatment after a heavy challenge, but he's back on his feet and carries on.",
@@ -411,6 +475,10 @@ enum CommentaryLines {
     }
 
     static func playingThroughInjury(player: Player, club: Club) -> [String] {
+        playingThroughInjuryBase(player: player, club: club) + MoreLines.playingThroughInjury(player: player, club: club)
+    }
+
+    static func playingThroughInjuryBase(player: Player, club: Club) -> [String] {
         let p = player.fullName, c = club.name
         return [
             "\(p) pulls up and grabs the back of his thigh. He insists he can carry on, but he's clearly not right.",
@@ -426,6 +494,10 @@ enum CommentaryLines {
     }
 
     static func injuryOff(player: Player, club: Club, injury: String) -> [String] {
+        injuryOffBase(player: player, club: club, injury: injury) + MoreLines.injuryOff(player: player, club: club, injury: injury)
+    }
+
+    static func injuryOffBase(player: Player, club: Club, injury: String) -> [String] {
         let p = player.fullName, c = club.name
         let capitalised = injury.prefix(1).uppercased() + String(injury.dropFirst())
         return [
@@ -446,6 +518,10 @@ enum CommentaryLines {
 
     /// Appended to an injury once the replacement comes on.
     static func injuryReplacement(incoming: Player, injured: Player) -> [String] {
+        injuryReplacementBase(incoming: incoming, injured: injured) + MoreLines.injuryReplacement(incoming: incoming, injured: injured)
+    }
+
+    static func injuryReplacementBase(incoming: Player, injured: Player) -> [String] {
         let i = incoming.fullName, o = injured.lastName
         return [
             "\(i) comes on in his place.",
@@ -460,6 +536,10 @@ enum CommentaryLines {
     // MARK: - Substitutions
 
     static func substitution(incoming: Player, outgoing: Player, club: Club, reason: MatchEngine.SubReason) -> [String] {
+        substitutionBase(incoming: incoming, outgoing: outgoing, club: club, reason: reason) + MoreLines.substitution(incoming: incoming, outgoing: outgoing, club: club, reason: reason)
+    }
+
+    static func substitutionBase(incoming: Player, outgoing: Player, club: Club, reason: MatchEngine.SubReason) -> [String] {
         let i = incoming.fullName, o = outgoing.fullName, ol = outgoing.lastName, c = club.name
         switch reason {
         case .injury:
@@ -541,6 +621,10 @@ enum CommentaryLines {
 
     /// Credit for the provider.
     static func assistPraise(assister: Player, scorer: Player) -> [String] {
+        assistPraiseBase(assister: assister, scorer: scorer) + MoreLines.assistPraise(assister: assister, scorer: scorer)
+    }
+
+    static func assistPraiseBase(assister: Player, scorer: Player) -> [String] {
         let a = assister.fullName, al = assister.lastName, s = scorer.lastName
         return [
             "Take a bow, \(a). What a ball.",
@@ -558,6 +642,10 @@ enum CommentaryLines {
 
     /// The scorer's celebration.
     static func celebration(scorer: Player, club: Club) -> [String] {
+        celebrationBase(scorer: scorer, club: club) + MoreLines.celebration(scorer: scorer, club: club)
+    }
+
+    static func celebrationBase(scorer: Player, club: Club) -> [String] {
         let s = scorer.fullName, l = scorer.lastName
         return [
             "\(l) wheels away, arms outstretched.",
@@ -580,6 +668,10 @@ enum CommentaryLines {
 
     /// How the keeper felt about it.
     static func keeperReaction(keeper name: String) -> [String] {
+        keeperReactionBase(keeper: name) + MoreLines.keeperReaction(keeper: name)
+    }
+
+    static func keeperReactionBase(keeper name: String) -> [String] {
         // "the keeper" starts a sentence here.
         let keeper = name.prefix(1).uppercased() + String(name.dropFirst())
         return [
@@ -598,6 +690,10 @@ enum CommentaryLines {
     // MARK: - The mood of the ground
 
     static func atmosphereExtra(home: Club, away: Club, minute: Int, homeGoals: Int, awayGoals: Int) -> [String] {
+        atmosphereExtraBase(home: home, away: away, minute: minute, homeGoals: homeGoals, awayGoals: awayGoals) + MoreLines.atmosphereExtra(home: home, away: away, minute: minute, homeGoals: homeGoals, awayGoals: awayGoals)
+    }
+
+    static func atmosphereExtraBase(home: Club, away: Club, minute: Int, homeGoals: Int, awayGoals: Int) -> [String] {
         let h = home.name, a = away.name
         if minute <= 20 {
             return [
@@ -644,6 +740,10 @@ enum CommentaryLines {
     }
 
     static func halfTime(home: Club, away: Club, homeGoals: Int, awayGoals: Int) -> [String] {
+        halfTimeBase(home: home, away: away, homeGoals: homeGoals, awayGoals: awayGoals) + MoreLines.halfTime(home: home, away: away, homeGoals: homeGoals, awayGoals: awayGoals)
+    }
+
+    static func halfTimeBase(home: Club, away: Club, homeGoals: Int, awayGoals: Int) -> [String] {
         let h = home.name, a = away.name
         if homeGoals == awayGoals && homeGoals == 0 {
             return [
@@ -673,6 +773,10 @@ enum CommentaryLines {
     }
 
     static func fullTime(home: Club, away: Club, homeGoals: Int, awayGoals: Int) -> [String] {
+        fullTimeBase(home: home, away: away, homeGoals: homeGoals, awayGoals: awayGoals) + MoreLines.fullTime(home: home, away: away, homeGoals: homeGoals, awayGoals: awayGoals)
+    }
+
+    static func fullTimeBase(home: Club, away: Club, homeGoals: Int, awayGoals: Int) -> [String] {
         let h = home.name, a = away.name
         if homeGoals == awayGoals {
             return [

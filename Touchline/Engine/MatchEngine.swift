@@ -97,14 +97,14 @@ public struct MatchEngine {
         static let shotExponent = 2.4
         static let possessionExponent = 3.6
         /// Soft caps (in log space) so huge mismatches stay football, not cricket.
-        static let threatCap = 0.22
-        static let possessionCap = 0.9
+        static let threatCap = 0.30
+        static let possessionCap = 1.1
         static let cornerPerMinute = 0.062
         static let foulPerMinute = 0.235
         static let cardPerFoul = 0.165
         static let straightRedPerFoul = 0.0018
         static let penaltyPerFoul = 0.0125
-        static let directFreeKickPerFoul = 0.07
+        static let directFreeKickPerFoul = 0.10
         static let offsidePerMinute = 0.042
         static let counterBase = 0.010
         static let homeAdvantage = 1.035
@@ -556,12 +556,22 @@ public struct MatchEngine {
             // Recorded as a one-goal win, as elsewhere in the game.
             if shootout.0 > shootout.1 { homeGoals += 1 } else { awayGoals += 1 }
         }
-        let ft = Commentary.fullTimeSummary(home: homeClub, away: awayClub, homeGoals: homeGoals, awayGoals: awayGoals, motm: motm?.player)
+        // The full-time line gives the real score; the shootout says who won.
+        var ft = Commentary.fullTimeSummary(home: homeClub, away: awayClub, homeGoals: state.home.goals, awayGoals: state.away.goals, motm: motm?.player)
+        if let shootout {
+            let winner = shootout.0 > shootout.1 ? homeClub : awayClub
+            ft.short += " (winner.name) win (max(shootout.0, shootout.1))-(min(shootout.0, shootout.1)) on penalties."
+            ft.detail += " (winner.name) go through (max(shootout.0, shootout.1))-(min(shootout.0, shootout.1)) on penalties."
+        }
         state.events.append(MatchEvent(minute: max(1, minute - 1), type: .fullTime, shortText: ft.short, detailText: ft.detail, isHomeTeam: true))
 
         var result = makeResult(state, homeClub: homeClub, awayClub: awayClub, config: config, motm: motm?.player.id)
         result.homeGoals = homeGoals
         result.awayGoals = awayGoals
+        if let shootout {
+            result.homePenalties = shootout.0
+            result.awayPenalties = shootout.1
+        }
 
         applyMatchToClub(club: &homeClub, players: state.home.allPlayers, opponentGoals: state.away.goals, motmId: motm?.player.id)
         applyMatchToClub(club: &awayClub, players: state.away.allPlayers, opponentGoals: state.home.goals, motmId: motm?.player.id)
@@ -759,7 +769,7 @@ public struct MatchEngine {
         }
         let ratio = pow(possessionStrength(home) / possessionStrength(away), Tuning.possessionExponent)
         let logit = Tuning.possessionCap * tanh(log(ratio) / Tuning.possessionCap)
-        let homeShare = min(0.72, max(0.28, 1.0 / (1.0 + exp(-logit))))
+        let homeShare = min(0.77, max(0.23, 1.0 / (1.0 + exp(-logit))))
         let homeHasBall = Double.random(in: 0..<1) < homeShare
         if homeHasBall {
             state.home.possessionMinutes += 1; state.away.defendingMinutes += 1
@@ -767,15 +777,29 @@ public struct MatchEngine {
             state.away.possessionMinutes += 1; state.home.defendingMinutes += 1
         }
 
+        // Only the side in front eases off, and a far stronger side hardly
+        // does at all: a top team at home to a lower-league side can run up
+        // a cricket score.
+        func marginModifier(attackerIsHome: Bool, att: Setup, def: Setup) -> Double {
+            let lead = attackerIsHome ? state.home.goals - state.away.goals : state.away.goals - state.home.goals
+            guard lead >= 2 else { return 1.0 }
+            let base: Double = lead >= 4 ? 0.5 : lead == 3 ? 0.62 : 0.8
+            let gulf = log(max(1, att.attack * 0.6 + att.midfield * 0.4) / max(1, def.defence * 0.7 + def.midfield * 0.3))
+            let relief = min(1.0, max(0.0, (gulf - 0.1) / 0.3))
+            return base + (1.0 - base) * relief * 0.85
+        }
         let margin = abs(state.home.goals - state.away.goals)
-        let marginModifier: Double = margin >= 4 ? 0.5 : margin == 3 ? 0.62 : margin == 2 ? 0.8 : 1.0
 
+        // Worked out before the call: reading state inside the argument list
+        // would overlap with passing it inout.
+        let easing = homeHasBall ? marginModifier(attackerIsHome: true, att: home, def: away)
+                                 : marginModifier(attackerIsHome: false, att: away, def: home)
         if homeHasBall {
             attackingMinute(attackerIsHome: true, att: home, def: away, state: &state, homeClub: homeClub, awayClub: awayClub,
-                            minute: minute, config: config, marginModifier: marginModifier)
+                            minute: minute, config: config, marginModifier: easing)
         } else {
             attackingMinute(attackerIsHome: false, att: away, def: home, state: &state, homeClub: homeClub, awayClub: awayClub,
-                            minute: minute, config: config, marginModifier: marginModifier)
+                            minute: minute, config: config, marginModifier: easing)
         }
 
         // Knocks and strains.
@@ -1205,7 +1229,7 @@ public struct MatchEngine {
         guard let takerIdx = onPitch.first(where: { attSide.active[$0].player.id == attackingClub.tactics.freeKickTaker })
                 ?? onPitch.max(by: { attSide.active[$0].player.attributes.freeKicks < attSide.active[$1].player.attributes.freeKicks }) else { return }
         let taker = attSide.active[takerIdx].player
-        let xg = min(0.12, max(0.02, 0.06 * Double(taker.attributes.freeKicks) / 70.0))
+        let xg = min(0.17, max(0.03, 0.09 * Double(taker.attributes.freeKicks) / 70.0))
         attSide.shots += 1
         attSide.xG += xg
         let keeperFactor = min(1.25, max(0.75, 1.0 - (keeper - 65.0) * 0.008))
@@ -1447,14 +1471,41 @@ public struct MatchEngine {
         }
         var h = 0, a = 0
         var round = 1
+        // One kick, with its line of commentary and the running score.
+        func kick(_ taker: Player, keeper: Player?, isHome: Bool) -> Bool {
+            let club = isHome ? homeClub : awayClub
+            let scored = Double.random(in: 0..<1) < chance(taker, keeper)
+            let saved = !scored && keeper != nil && Double.random(in: 0..<1) < 0.7
+            if scored { if isHome { h += 1 } else { a += 1 } }
+            let line: String
+            if scored {
+                line = CommentaryLines.shootoutScored(taker: taker, keeper: keeper?.fullName ?? "the keeper").randomElement()!
+            } else if saved, let keeper {
+                line = CommentaryLines.shootoutSaved(taker: taker, keeper: keeper).randomElement()!
+            } else {
+                line = CommentaryLines.shootoutMissed(taker: taker).randomElement()!
+            }
+            let tally = "\(homeClub.shortName) \(h)-\(a) \(awayClub.shortName)"
+            state.events.append(MatchEvent(minute: state.maxMinute, type: .penaltyShootout, clubId: club.id, playerId: taker.id,
+                                           shortText: "\(scored ? "Scored" : saved ? "Saved" : "Missed"): \(taker.displayName) (\(tally))",
+                                           detailText: "\(line) Shootout: \(tally).",
+                                           isHomeTeam: isHome))
+            return scored
+        }
         while round <= 30 {
-            if Double.random(in: 0..<1) < chance(homeTakers[(round - 1) % homeTakers.count], awayGk) { h += 1 }
+            _ = kick(homeTakers[(round - 1) % homeTakers.count], keeper: awayGk, isHome: true)
             if round <= 5 && h > a + (6 - round) { break }
-            if Double.random(in: 0..<1) < chance(awayTakers[(round - 1) % awayTakers.count], homeGk) { a += 1 }
+            _ = kick(awayTakers[(round - 1) % awayTakers.count], keeper: homeGk, isHome: false)
             if round >= 5 {
                 if h != a { break }
             } else if abs(h - a) > 5 - round {
                 break
+            }
+            if round == 5 {
+                state.events.append(MatchEvent(minute: state.maxMinute, type: .penaltyShootout,
+                                               shortText: "Sudden death! \(h)-\(a)",
+                                               detailText: CommentaryLines.shootoutSuddenDeath(home: homeClub, away: awayClub, score: "\(h)-\(a)").randomElement()!,
+                                               isHomeTeam: true))
             }
             round += 1
         }

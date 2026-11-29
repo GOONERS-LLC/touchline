@@ -208,7 +208,6 @@ public struct DashboardView: View {
                         tile("Profile", "person.crop.circle", .managerProfile)
                         tile("News", "newspaper.fill", .news)
                         tile("Jobs", "briefcase.fill", .jobOffers)
-                        tile("Settings", "gearshape.fill", .settings)
                     }
                 } else {
                     NextMatchLine(verb: "Play")
@@ -339,8 +338,7 @@ public struct DashboardView: View {
                 NavigationLink {
                     HubGroupView(title: "Manager", rows: [
                         .screen("My Profile", "person.crop.circle", .managerProfile),
-                        .screen(gameState.jobOffers.isEmpty ? "Job Offers" : "Job Offers (\(gameState.jobOffers.count))", "briefcase.fill", .jobOffers),
-                        .screen("Settings", "gearshape.fill", .settings)
+                        .screen(gameState.jobOffers.isEmpty ? "Job Offers" : "Job Offers (\(gameState.jobOffers.count))", "briefcase.fill", .jobOffers)
                     ])
                 } label: { HubTile(title: "Manager", icon: "person.crop.circle", badge: gameState.jobOffers.count) }
             }
@@ -485,6 +483,7 @@ struct ManagerStatusView: View {
 /// A short list of related screens, opened from a Home tile.
 struct HubGroupView: View {
     @Environment(GameState.self) private var gameState
+    @Environment(\.dismiss) private var dismiss
 
     enum Row {
         case screen(String, String, AppScreen)
@@ -500,6 +499,9 @@ struct HubGroupView: View {
                 switch row {
                 case .screen(let name, let icon, let screen):
                     Button {
+                        // Close this list first; otherwise it stays on top of
+                        // the screen just opened and needs a Back tap to reveal it.
+                        dismiss()
                         gameState.currentScreen = screen
                     } label: {
                         Label(name, systemImage: icon)

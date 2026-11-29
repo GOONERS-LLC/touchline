@@ -753,6 +753,8 @@ public enum StaffRole: String, Codable, CaseIterable, Identifiable, Hashable {
 public enum LeagueTier: Int, Codable, CaseIterable, Identifiable, Comparable, Hashable {
     // England
     case eng1 = 11, eng2 = 12, eng3 = 13, eng4 = 14
+    // England's non-league: the National League, then North & South merged.
+    case eng5 = 15, eng6 = 16
     // Spain
     case esp1 = 21, esp2 = 22, esp3 = 23, esp4 = 24
     // Italy
@@ -848,7 +850,7 @@ public enum LeagueTier: Int, Codable, CaseIterable, Identifiable, Comparable, Ha
 
     /// The tier one level below within the same country, if any.
     public var lowerTier: LeagueTier? {
-        guard level < 4 else { return nil }
+        guard level < country.levelCount else { return nil }
         return LeagueTier(rawValue: rawValue + 1)
     }
 
@@ -866,7 +868,7 @@ public enum LeagueTier: Int, Codable, CaseIterable, Identifiable, Comparable, Ha
     /// The four divisions of a given country, top flight first.
     public static func pyramid(for country: LeagueCountry) -> [LeagueTier] {
         let base = country.index * 10
-        return (1...4).compactMap { LeagueTier(rawValue: base + $0) }
+        return (1...country.levelCount).compactMap { LeagueTier(rawValue: base + $0) }
     }
 
     public var clubCount: Int {
@@ -882,6 +884,9 @@ public enum LeagueTier: Int, Codable, CaseIterable, Identifiable, Comparable, Ha
         // Italy, Germany and France; two in Scotland.
         case 2: return max(0, country.topFlightRelegationCount - playoffPromotionCount)
         case 3: return 2
+        // The National League and below: one automatic place and the
+        // play-off winner, matching the two relegated from the level above.
+        case 5, 6: return 1
         default: return 3
         }
     }
@@ -947,6 +952,9 @@ public enum LeagueCountry: String, Codable, CaseIterable, Identifiable, Hashable
     public var id: String { rawValue }
 
     /// Stable index used to derive `LeagueTier.rawValue`.
+    /// How many divisions deep the country's pyramid goes.
+    public var levelCount: Int { self == .england ? 6 : 4 }
+
     public var index: Int {
         return (LeagueCountry.allCases.firstIndex(of: self) ?? 0) + 1
     }
@@ -1035,6 +1043,8 @@ public enum LeagueCountry: String, Codable, CaseIterable, Identifiable, Hashable
         case (.england, 2): return "Championship"
         case (.england, 3): return "League One"
         case (.england, 4): return "League Two"
+        case (.england, 5): return "National League"
+        case (.england, 6): return "National League North & South"
         case (.spain, 1): return "La Liga"
         case (.spain, 2): return "LaLiga 2"
         case (.spain, 3): return "Primera Federación"
@@ -1100,7 +1110,7 @@ public enum LeagueCountry: String, Codable, CaseIterable, Identifiable, Hashable
     public func clubCount(level: Int) -> Int {
         switch (self, level) {
         case (.england, 1): return 20
-        case (.england, 2), (.england, 3), (.england, 4): return 24
+        case (.england, 2), (.england, 3), (.england, 4), (.england, 5), (.england, 6): return 24
         case (.spain, 1): return 20
         case (.spain, 2): return 22
         case (.spain, 3): return 20

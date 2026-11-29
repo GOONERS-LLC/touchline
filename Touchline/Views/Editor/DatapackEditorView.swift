@@ -362,6 +362,33 @@ struct ClubEditView: View {
         pack.leagues.indices.contains(leagueIndex) && pack.leagues[leagueIndex].clubs.indices.contains(clubIndex)
     }
 
+    /// The clubs of the league this club moves to: the one chosen comes back
+    /// the other way, into this club's place.
+    private func swapList(targetLeague li: Int) -> some View {
+        List {
+            Section(footer: Text("The club you pick moves to \(valid ? pack.leagues[leagueIndex].name : "this league") in exchange.")) {
+                if pack.leagues.indices.contains(li) {
+                    ForEach(Array(pack.leagues[li].clubs.enumerated()), id: \.offset) { ci, other in
+                        Button {
+                            guard valid, pack.leagues[li].clubs.indices.contains(ci) else { return }
+                            let mine = pack.leagues[leagueIndex].clubs[clubIndex]
+                            pack.leagues[leagueIndex].clubs[clubIndex] = other
+                            pack.leagues[li].clubs[ci] = mine
+                            UIAccessibility.post(notification: .announcement,
+                                                 argument: "\(mine.name) and \(other.name) have swapped leagues")
+                            movingLeague = false
+                            dismiss()
+                        } label: {
+                            Text("Swap with \(other.name)")
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Swap With")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
     private func colorBinding(_ keyPath: WritableKeyPath<RawClubData, String>) -> Binding<Color> {
         Binding(
             get: { Color(hex: pack.leagues[leagueIndex].clubs[clubIndex][keyPath: keyPath]) },
@@ -468,14 +495,12 @@ struct ClubEditView: View {
         .sheet(isPresented: $movingLeague) {
             NavigationStack {
                 List {
-                    ForEach(Array(pack.leagues.enumerated()), id: \.offset) { li, league in
-                        if li != leagueIndex {
-                            Button("\(league.name) (\(league.clubs.count) clubs)") {
-                                guard valid else { return }
-                                let club = pack.leagues[leagueIndex].clubs.remove(at: clubIndex)
-                                pack.leagues[li].clubs.append(club)
-                                movingLeague = false
-                                dismiss()
+                    Section(footer: Text("Next, pick the club it swaps places with, so both leagues keep the same number of clubs and the fixtures still work.")) {
+                        ForEach(Array(pack.leagues.enumerated()), id: \.offset) { li, league in
+                            if li != leagueIndex {
+                                NavigationLink("\(league.name) (\(league.clubs.count) clubs)") {
+                                    swapList(targetLeague: li)
+                                }
                             }
                         }
                     }
