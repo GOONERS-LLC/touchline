@@ -166,6 +166,8 @@ struct MenuRowLabel: View {
 public struct MainMenuView: View {
     @Environment(GameState.self) private var gameState
     @State private var pendingNewCareerMode: GameMode?
+    /// The new world is being built in the background.
+    @State private var buildingWorld = false
     @State private var showingEditor = false
 
     /// Whether there is a career in memory worth continuing (or protecting).
@@ -266,6 +268,26 @@ public struct MainMenuView: View {
             .padding(.bottom, 32)
         }
         .stadiumBackground()
+        .disabled(buildingWorld)
+        .overlay {
+            if buildingWorld {
+                ZStack {
+                    Color.black.opacity(0.55).ignoresSafeArea()
+                    VStack(spacing: 14) {
+                        ProgressView().controlSize(.large).tint(.white)
+                        Text("Building the football world…")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                        Text("Every club, player and fixture, in every country.")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.8))
+                    }
+                    .padding(28)
+                    .background(RoundedRectangle(cornerRadius: 20).fill(Color.gfNavy))
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
         .confirmationDialog(
             "Start a New Career?",
             isPresented: Binding(
@@ -296,17 +318,31 @@ public struct MainMenuView: View {
     }
 
     private func beginNewCareer(_ mode: GameMode) {
-        if gameState.hasStartedCareer {
-            // Previously a second career reused the old, mutated world: the old
-            // club kept `isUserClub`, news and offers leaked across careers, and
-            // owner/manager modes could be mixed. Always start from scratch.
-            gameState.resetForNewCareer(mode: mode)
-        } else {
-            gameState.gameMode = mode
-        }
         // Owner careers begin by founding their club; manager careers begin by
         // creating the person who will run training and matches.
-        gameState.currentScreen = mode == .createClub ? .clubCreation : .managerCreation
+        let firstScreen: AppScreen = mode == .createClub ? .clubCreation : .managerCreation
+        guard gameState.hasStartedCareer else {
+            gameState.gameMode = mode
+            gameState.currentScreen = firstScreen
+            return
+        }
+        // Previously a second career reused the old, mutated world: the old
+        // club kept `isUserClub`, news and offers leaked across careers, and
+        // owner/manager modes could be mixed. Always start from scratch, but
+        // build the new world off the main thread (it froze the app for
+        // several seconds).
+        guard !buildingWorld else { return }
+        buildingWorld = true
+        UIAccessibility.post(notification: .announcement, argument: "Building the football world. This takes a few seconds.")
+        Task.detached(priority: .userInitiated) {
+            let fresh = GameState.makeFreshWorld()
+            await MainActor.run {
+                gameState.replaceContents(with: fresh)
+                gameState.gameMode = mode
+                buildingWorld = false
+                gameState.currentScreen = firstScreen
+            }
+        }
     }
 }
 
