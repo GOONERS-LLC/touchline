@@ -124,7 +124,7 @@ struct CelebrationView: View {
             withAnimation(reduceMotion ? .none : .spring(response: 1.0, dampingFraction: 0.5).delay(0.3)) { lifted = true }
             withAnimation(reduceMotion ? .none : .spring(response: 0.7, dampingFraction: 0.6).delay(0.9)) { showText = true }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
-            CrowdAtmosphere.shared.resultVerdict(outcome: "W")
+            CrowdAtmosphere.shared.celebration()
             AccessibilityNotification.Announcement("\(celebration.title) \(club?.name ?? ""). \(celebration.subtitle)").post()
         }
     }

@@ -2044,6 +2044,29 @@ public final class GameState: Codable {
         let nights = SeasonCalendar.cupNights(for: kind).count
         let maxEntrants = 1 << min(nights, 12)
         if seeded.count > maxEntrants {
+            // A real qualifying round, played like any cup tie, when only
+            // non-league clubs need it (they're free on its night).
+            let ties = seeded.count - maxEntrants
+            let field = Array(seeded.suffix(ties * 2))
+            if kind == .national, ties > 0, field.allSatisfy({ $0.leagueTier.level >= 5 }) {
+                let direct = Array(seeded.prefix(seeded.count - ties * 2))
+                let mainRounds = Int(log2(Double(maxEntrants)).rounded())
+                let mainWeeks = Array(SeasonCalendar.cupNights(for: kind).suffix(mainRounds))
+                if mainWeeks.count == mainRounds, SeasonCalendar.cupQualifyingNight < (mainWeeks.first ?? 0) {
+                    var cup = DomesticCupState(
+                        country: country,
+                        name: name,
+                        rounds: ["Fourth Qualifying Round"] + DomesticCups.roundNames(count: mainRounds),
+                        roundWeeks: [SeasonCalendar.cupQualifyingNight] + mainWeeks,
+                        // Everyone else joins in the First Round proper.
+                        byeClubIds: direct.map { $0.id },
+                        kind: kind
+                    )
+                    drawCupRound(&cup, entrants: field.map { $0.id })
+                    domesticCups.append(cup)
+                    return
+                }
+            }
             seeded = playCupQualifying(cupName: name, seeded: seeded, places: maxEntrants)
         }
         let size = DomesticCups.bracketSize(for: seeded.count)
@@ -2138,9 +2161,17 @@ public final class GameState: Codable {
         let busy = Set(season.fixtures.filter { $0.involves(clubId: home) || $0.involves(clubId: away) }.map(\.matchWeek))
         // European ties are in the fixture list too, so they count as busy.
         // Other cups draw their later rounds as they go, so keep off every cup night.
+        // The night kept free for second legs comes first: no league or cup
+        // uses it, so the tie is (almost) always two legs.
+        let reserved = SeasonCalendar.cupSecondLegNight
+        if reserved > slot, reserved < nextRound, !busy.contains(reserved) { return reserved }
         let cupNights = Set([CupKind.national, .league, .trophy, .superCup].flatMap { SeasonCalendar.cupNights(for: $0) })
             .union(Self.europeanDomesticWeeks)
-        return ((slot + 1)..<nextRound).first { !busy.contains($0) && !cupNights.contains($0) }
+        if let free = ((slot + 1)..<nextRound).first(where: { !busy.contains($0) && !cupNights.contains($0) }) {
+            return free
+        }
+        // Last resort: any date before the next round that both clubs have free.
+        return ((slot + 1)..<nextRound).first { !busy.contains($0) }
     }
 
     /// Who won a two-legged tie: goals over both legs (the second leg went

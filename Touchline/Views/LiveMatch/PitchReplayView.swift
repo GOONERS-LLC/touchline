@@ -813,8 +813,10 @@ public struct LiveMatchView: View {
         guard inProgress || minute < finalMinute else { return }
         isPlaying = true
         ticker?.invalidate()
-        // With VoiceOver on, give each minute time to be read out.
-        let interval = voiceOverOn ? max(2.5, gameState.matchSettings.speed.tickInterval) : gameState.matchSettings.speed.tickInterval
+        // The chosen speed, VoiceOver or not (it used to slow every speed to
+        // 2.5 seconds a minute with VoiceOver on, so Very Fast never was).
+        // At the quick speeds VoiceOver reads just the big moments instead.
+        let interval = gameState.matchSettings.speed.tickInterval
         ticker = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in
             Task { @MainActor in tick() }
         }
@@ -879,15 +881,24 @@ public struct LiveMatchView: View {
         if inProgress, let capacity = fixture.flatMap({ gameState.club(withId: $0.homeClubId)?.stadiumCapacity }) {
             CrowdAtmosphere.shared.ensureRunning(capacity: capacity)
         }
-        CrowdAtmosphere.shared.tickMinute(homeLeading: currentHomeGoals > currentAwayGoals)
+        CrowdAtmosphere.shared.tickMinute(homeLeading: currentHomeGoals > currentAwayGoals,
+                                          homeTrailing: currentHomeGoals < currentAwayGoals, minute: minute)
 
         // VoiceOver follows the match: everything that happened this minute is
         // read out as one announcement, in order, so none of it talks over the
         // rest. The Commentary tab holds the same lines to scroll back through.
         let happened = events.filter { $0.minute > previous && $0.minute <= minute && $0.type != .commentary }
         if voiceOverOn, !happened.isEmpty {
-            let lines = happened.map { "\($0.minute) minutes. \($0.detailText)" }
-            AccessibilityNotification.Announcement(lines.joined(separator: " ")).post()
+            let speed = gameState.matchSettings.speed
+            let quick = speed == .fast || speed == .veryFast
+            // At Fast and Very Fast there's no time for every line: just the
+            // goals, cards, penalties and the like, in short form.
+            let lines = quick
+                ? happened.filter { $0.type.isMajorEvent }.map { $0.shortText }
+                : happened.map { "\($0.minute) minutes. \($0.detailText)" }
+            if !lines.isEmpty {
+                AccessibilityNotification.Announcement(lines.joined(separator: " ")).post()
+            }
         }
 
         // Announce major events as their minute arrives.

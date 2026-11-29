@@ -31,6 +31,17 @@ const CLIPS = [
   ['crowd_applause', 629884, 'onset', 6, -18],
   ['crowd_chant', 733614, 'loudest', 12, -18],
   ['referee_whistle', 538422, 'whole', 0, -14],
+  // Second set (v3.4)
+  ['crowd_roar_excited', 829453, 'onset', 9, -14],
+  ['crowd_roar_2', 449915, 'onset', 8, -14],
+  ['crowd_sing_2', 492984, 'loudest', 14, -18],
+  ['stadium_drums_1', 500250, 'loudest', 12, -18],
+  ['stadium_drums_2', 881550, 'loudest', 12, -18],
+  ['crowd_whistling', 763915, 'onset', 6, -17],
+  ['crowd_clap_rhythm', 521439, 'loudest', 8, -18],
+  ['ball_kick', 813402, 'onset', 1.2, -16],
+  ['referee_whistle_long', 218318, 'whole', 0, -14],
+  ['crowd_title_party', 852781, 'loudest', 14, -16],
 ];
 
 const RATE = 8000;

@@ -332,6 +332,7 @@ public struct DashboardView: View {
                         .screen("Finances", "sterlingsign.circle.fill", .finances),
                         .screen("Staff", "person.2.badge.gearshape.fill", .staff),
                         .screen("Youth Academy", "figure.and.child.holdinghands", .youthAcademy),
+                        .trophyCabinet,
                         .board
                     ])
                 } label: { HubTile(title: "Club", icon: "building.2.fill") }
@@ -488,6 +489,7 @@ struct HubGroupView: View {
     enum Row {
         case screen(String, String, AppScreen)
         case board
+        case trophyCabinet
     }
 
     let title: String
@@ -511,6 +513,12 @@ struct HubGroupView: View {
                         ManagerStatusView()
                     } label: {
                         Label("Board", systemImage: "building.columns.fill")
+                    }
+                case .trophyCabinet:
+                    NavigationLink {
+                        TrophyCabinetView()
+                    } label: {
+                        Label("Trophy Cabinet", systemImage: "trophy.fill")
                     }
                 }
             }

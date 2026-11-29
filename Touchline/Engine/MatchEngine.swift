@@ -104,7 +104,7 @@ public struct MatchEngine {
         static let cardPerFoul = 0.165
         static let straightRedPerFoul = 0.0018
         static let penaltyPerFoul = 0.0125
-        static let directFreeKickPerFoul = 0.10
+        static let directFreeKickPerFoul = 0.14
         static let offsidePerMinute = 0.042
         static let counterBase = 0.010
         static let homeAdvantage = 1.035
@@ -1247,7 +1247,7 @@ public struct MatchEngine {
         guard let takerIdx = onPitch.first(where: { attSide.active[$0].player.id == attackingClub.tactics.freeKickTaker })
                 ?? onPitch.max(by: { attSide.active[$0].player.attributes.freeKicks < attSide.active[$1].player.attributes.freeKicks }) else { return }
         let taker = attSide.active[takerIdx].player
-        let xg = min(0.17, max(0.03, 0.09 * Double(taker.attributes.freeKicks) / 70.0))
+        let xg = min(0.22, max(0.04, 0.12 * Double(taker.attributes.freeKicks) / 70.0))
         attSide.shots += 1
         attSide.xG += xg
         let keeperFactor = min(1.25, max(0.75, 1.0 - (keeper - 65.0) * 0.008))

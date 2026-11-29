@@ -31,7 +31,23 @@ public final class CrowdAtmosphere {
         case applause = "crowd_applause"
         case chant = "crowd_chant"
         case whistle = "referee_whistle"
+        // The second set: more roars, songs, drums, whistling, clapping,
+        // the ball being struck, the long whistle and a title party.
+        case roarExcited = "crowd_roar_excited"
+        case roar2 = "crowd_roar_2"
+        case sing2 = "crowd_sing_2"
+        case drums1 = "stadium_drums_1"
+        case drums2 = "stadium_drums_2"
+        case fanWhistling = "crowd_whistling"
+        case clapRhythm = "crowd_clap_rhythm"
+        case ballKick = "ball_kick"
+        case whistleLong = "referee_whistle_long"
+        case titleParty = "crowd_title_party"
     }
+
+    /// When the stands last did something of their own (a song, drums,
+    /// clapping), so they don't do it every minute.
+    private var lastTerraceMoment = Date.distantPast
 
     /// Settings keys (Settings, Crowd Sound).
     public static let enabledKey = "tlCrowdSoundEnabled"
@@ -104,7 +120,7 @@ public final class CrowdAtmosphere {
     /// there from kick-off.
     public func warmUp() {
         DispatchQueue.global(qos: .utility).async {
-            for clip in [Clip.bedSmall, .bedMedium, .bedLarge, .whistle, .goal1, .groan] {
+            for clip in [Clip.bedSmall, .bedMedium, .bedLarge, .whistle, .goal1, .groan, .ballKick, .whistleLong] {
                 guard let url = Bundle.main.url(forResource: clip.rawValue, withExtension: "m4a"),
                       let d = try? Data(contentsOf: url) else { continue }
                 DispatchQueue.main.async { [weak self] in self?.cache[clip] = d }
@@ -127,7 +143,7 @@ public final class CrowdAtmosphere {
     /// The full-time whistle, then the crowd fades. The verdict on the result
     /// is played by the full-time screen, for live and simulated matches alike.
     public func fullTime() {
-        play(.whistle, volume: 1)
+        play(.whistleLong, volume: 1)
         let bed = self.bed
         bed?.setVolume(0, fadeDuration: 3)
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) { bed?.stop() }
@@ -153,13 +169,36 @@ public final class CrowdAtmosphere {
     }
 
     /// Lets the crowd settle between incidents.
-    public func tickMinute(homeLeading: Bool) {
+    public func tickMinute(homeLeading: Bool, homeTrailing: Bool = false, minute: Int = 0) {
         intensity = max(0.3, intensity * 0.94)
         bed?.setVolume(bedVolume, fadeDuration: 0.4)
+        guard enabled, bed != nil else { return }
         if homeLeading, Date().timeIntervalSince(lastChant) > 40, Int.random(in: 0..<10) == 0 {
             lastChant = Date()
-            play(.chant, volume: 0.65)
+            play([.chant, .sing2].randomElement()!, volume: 0.65)
+            return
         }
+        // The stands do things of their own now and then: drums and songs
+        // through the game, clapping to drive the side on, and whistles for
+        // the referee to blow up when they're holding on late.
+        guard Date().timeIntervalSince(lastTerraceMoment) > 25, Int.random(in: 0..<14) == 0 else { return }
+        lastTerraceMoment = Date()
+        if minute >= 80 && homeLeading {
+            play(.fanWhistling, volume: 0.6)
+        } else if minute >= 70 && homeTrailing {
+            play(.clapRhythm, volume: 0.65)
+        } else {
+            play([.drums1, .drums2, .sing2, .clapRhythm].randomElement()!, volume: 0.5)
+        }
+    }
+
+    /// A title, promotion or trophy: the whole ground celebrates.
+    public func celebration() {
+        guard enabled else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+        try? AVAudioSession.sharedInstance().setActive(true)
+        play(.titleParty, volume: 1, delay: 0.2)
+        play(.roarExcited, volume: 0.7, delay: 0.4)
     }
 
     private var bedVolume: Float { min(1, (0.35 + intensity * 0.6) * masterVolume) }
@@ -176,7 +215,7 @@ public final class CrowdAtmosphere {
         switch event.type {
         case .goal, .penalty:
             if home {
-                play([.goal1, .goal2, .goal3].randomElement()!, volume: 1)
+                play([.goal1, .goal2, .goal3, .roarExcited, .roar2].randomElement()!, volume: 1)
                 lift(0.6)
             } else {
                 play(.groan, volume: 1)
@@ -187,19 +226,30 @@ public final class CrowdAtmosphere {
             play(home ? .groan : .goal1, volume: 1)
             lift(home ? -0.2 : 0.6)
         case .woodwork:
-            play([.ooh1, .ooh2].randomElement()!, volume: 1)
+            play(.ballKick, volume: 0.6)
+            play([.ooh1, .ooh2].randomElement()!, volume: 1, delay: 0.2)
             lift(0.3)
         case .chance, .chanceMissed:
-            if home { play([.ooh1, .ooh2].randomElement()!, volume: 0.75); lift(0.15) }
+            play(.ballKick, volume: 0.5)
+            if home { play([.ooh1, .ooh2].randomElement()!, volume: 0.75, delay: 0.2); lift(0.15) }
         case .shotOnTarget:
             // The keeper saves: the home end groans or applauds its keeper.
-            play(home ? .ooh1 : .applause, volume: 0.8)
+            play(.ballKick, volume: 0.55)
+            play(home ? .ooh1 : .applause, volume: 0.8, delay: 0.2)
             lift(0.2)
+        case .freeKick:
+            play(.whistle, volume: 0.7)
+            play(.ballKick, volume: 0.55, delay: 0.6)
+        case .corner:
+            // The home end claps the corner in.
+            if home { play(.clapRhythm, volume: 0.5) }
         case .yellowCard:
-            play(home ? .boo : .cheer, volume: home ? 0.85 : 0.5)
+            play(.whistle, volume: 0.7)
+            play(home ? .boo : .cheer, volume: home ? 0.85 : 0.5, delay: 0.3)
             lift(0.1)
         case .redCard, .secondYellow:
-            play(home ? .boo : .cheer, volume: 1)
+            play(.whistle, volume: 0.8)
+            play(home ? .boo : [.cheer, .fanWhistling].randomElement()!, volume: 1, delay: 0.3)
             lift(0.3)
         case .penaltyMissed:
             play(home ? .groan : .cheer, volume: 1)
@@ -209,7 +259,7 @@ public final class CrowdAtmosphere {
         case .substitution:
             if home { play(.applause, volume: 0.4) }
         case .halfTime:
-            play(.whistle, volume: 1)
+            play(.whistleLong, volume: 1)
             play(.applause, volume: 0.6, delay: 0.7)
         case .kickOff:
             play(.whistle, volume: 0.9)

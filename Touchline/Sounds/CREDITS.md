@@ -20,3 +20,13 @@ Clips were trimmed, loudness-normalised and re-encoded by tools/build-crowd-soun
 | crowd_applause.m4a | Crowd large cheer, arena applause (freesound.org/s/629884) | kyles |
 | crowd_chant.m4a | stadium crowd sing (freesound.org/s/733614) | AxelTheCocker02 |
 | referee_whistle.m4a | Referee whistle sound (freesound.org/s/538422) | Rosa-Orenes256 |
+| crowd_roar_excited.m4a | Millerntor Stadium Crowd Reaction Excited 01, Sound Of Sankt Pauli (freesound.org/s/829453) | itmightgetloud |
+| crowd_roar_2.m4a | crowd roar (freesound.org/s/449915) | jonsept |
+| crowd_sing_2.m4a | Soccer Stadium game FCSP vs. Bochum (freesound.org/s/492984) | ralphloop |
+| stadium_drums_1.m4a | Soccer fans screaming and playing drums in a small stadium of Chile (freesound.org/s/500250) | felix.blume |
+| stadium_drums_2.m4a | Phnom Penh drums, supporters at a football game (freesound.org/s/881550) | Morti_morti_ |
+| crowd_whistling.m4a | Crowd Whistling With Pitch Movement (freesound.org/s/763915) | ShangusBurger |
+| crowd_clap_rhythm.m4a | Rhythmic applause, crowd (freesound.org/s/521439) | Mylkyway |
+| ball_kick.m4a | Soccer ball kick (freesound.org/s/813402) | Luisa_Sanchez |
+| referee_whistle_long.m4a | Referee whistle blow, gymnasium (freesound.org/s/218318) | SpliceSound |
+| crowd_title_party.m4a | FC Thun Championship Celebration (freesound.org/s/852781) | Nordliecht |

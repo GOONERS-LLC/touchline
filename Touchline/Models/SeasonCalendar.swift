@@ -73,8 +73,16 @@ public enum SeasonCalendar {
     }
 
     /// Wednesdays free of cups, used for midweek league rounds.
+    /// The FA Cup's Fourth Qualifying Round: a league-cup Wednesday, which
+    /// the non-league clubs playing it never have a match on.
+    public static var cupQualifyingNight: Int { wednesday(4) }
+
+    /// Kept free for the second legs of two-legged cup semi-finals (the EFL
+    /// Cup's semis are on Wednesday 23, its final on Wednesday 28).
+    public static var cupSecondLegNight: Int { wednesday(25) }
+
     private static let leagueMidweeks: [Int] = {
-        let cupWeds: Set<Int> = Set([6, 11, 16, 21, 26, 31, 35, 2, 4, 8, 13, 18, 23, 28, 3, 9, 14, 19, 24, 29])
+        let cupWeds: Set<Int> = Set([6, 11, 16, 21, 26, 31, 35, 2, 4, 8, 13, 18, 23, 28, 3, 9, 14, 19, 24, 29, 25])
         return (1...midweekAfterSaturday.count).filter { !cupWeds.contains($0) }.map(wednesday)
     }()
 
