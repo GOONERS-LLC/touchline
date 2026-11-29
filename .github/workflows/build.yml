@@ -50,8 +50,8 @@ jobs:
           REQUESTED_VERSION: ${{ inputs.version }}
         run: |
           # Explicit override: workflow_dispatch input, or a commit message marker
-          # like "[release 1.4.0]". Otherwise bump the minor of the highest v* tag
-          # (e.g. v0.3.0 -> v0.4.0).
+          # like "[release 1.4.0]". Otherwise bump the patch of the highest v* tag
+          # (e.g. v0.3.0 -> v0.3.1).
           EXPLICIT="$REQUESTED_VERSION"
           if [ -z "$EXPLICIT" ]; then
             EXPLICIT=$(git log -1 --pretty=%B | grep -oE '\[release [0-9]+\.[0-9]+\.[0-9]+\]' | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
@@ -69,7 +69,8 @@ jobs:
             else
               MAJOR=$(echo "$LATEST" | cut -d. -f1)
               MINOR=$(echo "$LATEST" | cut -d. -f2)
-              NEXT="$MAJOR.$((MINOR + 1)).0"
+              PATCH=$(echo "$LATEST" | cut -d. -f3)
+              NEXT="$MAJOR.$MINOR.$((PATCH + 1))"
             fi
           fi
           echo "version=$NEXT" >> "$GITHUB_OUTPUT"
@@ -149,7 +150,6 @@ jobs:
           else
             echo "No signing secrets detected. Proceeding with unsigned build."
           fi
-
       - name: Build and Archive
         working-directory: ${{ steps.locate.outputs.projdir }}
         run: |
@@ -237,12 +237,3 @@ jobs:
               || gh release view "$TAG" >/dev/null 2>&1
             echo "Published $TAG from the ${{ matrix.chip }} build."
           fi
-
-      - name: Stop the other build
-        if: success()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # The release is out; the slower build (or one still waiting for a
-          # Mac) is no longer needed.
-          gh run cancel "${{ github.run_id }}" --repo "${{ github.repository }}" || true
