@@ -39,7 +39,7 @@ public struct MailboxView: View {
     }
 
     private var items: [NewsItem] {
-        var result = inbox
+        var result = gameState.news.filter(\.isInboxMessage)
         if unreadOnly { result = result.filter { !$0.isRead } }
         if let filter = filter { result = result.filter { $0.category == filter } }
         return result
@@ -162,15 +162,6 @@ public struct MailboxView: View {
         .stadiumBackground()
         .navigationTitle("Messages")
         .navigationBarTitleDisplayMode(.inline)
-        .alert("Delete all messages?", isPresented: $confirmingDeleteAll) {
-            Button("Delete All", role: .destructive) {
-                gameState.deleteAllMail()
-                try? SaveManager.shared.autoSave(gameState: gameState)
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This deletes every inbox message, including messages hidden by your filters. Transfer offers remain available in Transfers.")
-        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Done") {
@@ -553,7 +544,7 @@ public struct MatchHistoryView: View {
             }
             Spacer()
             if fixture.isPlayed {
-                Text("\(goalsFor) - \(goalsAgainst)\(penaltiesNote)")
+                Text("\(goalsFor) - \(goalsAgainst)\(penalties)")
                     .font(.title3.monospacedDigit())
                     .fontWeight(.bold)
             }
