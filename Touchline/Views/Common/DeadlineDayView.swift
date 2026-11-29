@@ -68,20 +68,22 @@ struct DeadlineDayView: View {
                         .gfCard()
                     }
                     ForEach(gameState.ownerLiveIncomingBids) { offer in
+                        let playerName = gameState.userClub?.players.first(where: { $0.id == offer.playerId })?.fullName ?? "Player"
+                        let bidderName = gameState.club(withId: offer.toClubId)?.name ?? "Another club"
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Bid for \(offer.playerName): \(Player.formatCurrency(offer.fee))")
+                            Text("Bid for \(playerName): \(Player.formatCurrency(offer.fee))")
                                 .font(.subheadline.weight(.semibold))
-                            Text("From \(offer.otherClubName)")
+                            Text("From \(bidderName)")
                                 .font(.caption).foregroundStyle(.secondary)
                             HStack(spacing: 8) {
                                 Button("Accept") {
-                                    _ = gameState.acceptIncomingOffer(offer.id)
-                                    ticker.insert("Accepted \(Player.formatCurrency(offer.fee)) for \(offer.playerName).", at: 0)
+                                    gameState.acceptIncomingOffer(offerId: offer.id)
+                                    ticker.insert("Accepted \(Player.formatCurrency(offer.fee)) for \(playerName).", at: 0)
                                 }
                                 .buttonStyle(.gfSolid)
                                 Button("Reject") {
-                                    gameState.rejectTransferOffer(offer.id)
-                                    ticker.insert("Rejected bid for \(offer.playerName).", at: 0)
+                                    gameState.rejectIncomingOffer(offerId: offer.id)
+                                    ticker.insert("Rejected bid for \(playerName).", at: 0)
                                 }
                                 .buttonStyle(.gfOutline)
                             }

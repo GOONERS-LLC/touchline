@@ -83,7 +83,7 @@ extension GameState {
 
         let positions = [draft.position] + (draft.secondaryPosition.map { [$0] } ?? [])
         let wage = Player.calculateWage(overall: base, age: draft.age, tier: clubs[cIdx].leagueTier)
-        let contract = PlayerContract(weeklyWage: wage, yearsRemaining: 3, role: .prospect)
+        let contract = Contract(wage: wage, yearsRemaining: 3)
         let player = Player(
             firstName: draft.firstName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Alex" : draft.firstName,
             lastName: draft.lastName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Morgan" : draft.lastName,
@@ -246,6 +246,13 @@ extension GameState {
         return CareerKeyOutcome(text: text, ratingChange: delta, scored: scored, conceded: conceded)
     }
 
+    func playerCareerAfterMatch(_ fixture: Fixture) {
+        guard gameMode == .playerCareer, let res = fixture.result else { return }
+        if playerCareer?.lastMatchFixtureId != fixture.id {
+            recordCareerMatchResult(fixture: fixture, result: res)
+        }
+    }
+
     public func recordCareerMatchResult(fixture: Fixture, result: MatchResult) {
         guard var career = playerCareer, let club = careerClub,
               let pIdx = clubs.firstIndex(where: { $0.id == club.id })
@@ -270,14 +277,14 @@ extension GameState {
         let played = started || (onBench && Double.random(in: 0..<1) < 0.55)
         let minutes = started ? Int.random(in: 72...90) : (played ? Int.random(in: 12...30) : 0)
         let baseRating = played ? max(5.0, min(9.8, 6.4 + career.liveKeyMomentRating + Double.random(in: -0.4...0.5))) : 0.0
-        let goals = played ? result.events.filter { $0.type == .goal && $0.playerName == clubs[ci].players[pi].fullName }.count : 0
+        let goals = played ? result.events.filter { $0.type == .goal && $0.playerId == clubs[ci].players[pi].id }.count : 0
         let motm = played && baseRating >= 8.2
 
         if played {
             clubs[ci].players[pi].seasonStats.appearances += 1
             clubs[ci].players[pi].seasonStats.minutesPlayed += minutes
             clubs[ci].players[pi].seasonStats.goals += goals
-            if motm { clubs[ci].players[pi].seasonStats.manOfTheMatchAwards += 1 }
+            if motm { clubs[ci].players[pi].seasonStats.manOfTheMatch += 1 }
             clubs[ci].players[pi].form.append(baseRating)
             if clubs[ci].players[pi].form.count > 5 { clubs[ci].players[pi].form.removeFirst() }
             career.weeksWithoutMinutes = 0
@@ -406,7 +413,7 @@ extension GameState {
 
         var player = clubs[oldCi].players.remove(at: oldPi)
         clubs[oldCi].isUserClub = false
-        player.contract = PlayerContract(weeklyWage: offer.wage, yearsRemaining: offer.years, role: .firstTeam)
+        player.contract = Contract(wage: offer.wage, yearsRemaining: offer.years)
         clubs[newCi].players.append(player)
         clubs[newCi].isUserClub = true
         clubs[newCi].ensureTacticalIntegrity()
@@ -447,7 +454,7 @@ extension GameState {
                 goals: p.seasonStats.goals,
                 assists: p.seasonStats.assists,
                 averageRating: avg,
-                motm: p.seasonStats.manOfTheMatchAwards,
+                motm: p.seasonStats.manOfTheMatch,
                 cleanSheets: p.seasonStats.cleanSheets,
                 overall: p.overall,
                 potential: p.potential,
