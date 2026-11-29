@@ -132,6 +132,7 @@ public struct OwnerCareerTabView: View {
             Group {
                 NavigationLink { OwnerPolicyView() } label: { HubTile(title: "Policy", icon: "slider.horizontal.3") }
                 NavigationLink { OwnerLegacyView() } label: { HubTile(title: "Legacy", icon: "rosette") }
+                NavigationLink { CalendarSimView() } label: { HubTile(title: "Calendar", icon: "calendar") }
                 screenTile("History & Records", "book.fill", .history)
                 screenTile("Menu", "house.fill", .mainMenu)
             }

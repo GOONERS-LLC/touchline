@@ -329,6 +329,7 @@ public struct DashboardView: View {
                 tile("Squad", "person.3.fill", .squad)
                 tile("Transfers", "arrow.left.arrow.right", .transferHub)
                 tile("Training", "figure.run", .training)
+                NavigationLink { CalendarSimView() } label: { HubTile(title: "Calendar", icon: "calendar") }
                 NavigationLink {
                     HubGroupView(title: "Competitions", rows: [
                         .screen("League Table", "list.number", .standings),
