@@ -44,6 +44,53 @@ struct DeadlineDayView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
 
+                if gameState.gameMode == .createClub {
+                    if let req = gameState.pendingManagerRequest {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Manager Sign-Off: \(req.playerName) (\(req.position), \(req.rating))")
+                                .font(.subheadline.weight(.semibold))
+                            Text("From \(req.sellerName) · Fee \(Player.formatCurrency(req.fee)) · Wage \(Player.formatCurrency(req.wage))/w")
+                                .font(.caption).foregroundStyle(.secondary)
+                            HStack(spacing: 8) {
+                                Button("Approve") {
+                                    let msg = gameState.approveManagerRequest()
+                                    ticker.insert(msg, at: 0)
+                                }
+                                .buttonStyle(.gfSolid)
+                                Button("Decline") {
+                                    gameState.declineManagerRequest()
+                                    ticker.insert("Turned down \(req.playerName).", at: 0)
+                                }
+                                .buttonStyle(.gfDanger)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .gfCard()
+                    }
+                    ForEach(gameState.ownerLiveIncomingBids) { offer in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Bid for \(offer.playerName): \(Player.formatCurrency(offer.fee))")
+                                .font(.subheadline.weight(.semibold))
+                            Text("From \(offer.otherClubName)")
+                                .font(.caption).foregroundStyle(.secondary)
+                            HStack(spacing: 8) {
+                                Button("Accept") {
+                                    _ = gameState.acceptIncomingOffer(offer.id)
+                                    ticker.insert("Accepted \(Player.formatCurrency(offer.fee)) for \(offer.playerName).", at: 0)
+                                }
+                                .buttonStyle(.gfSolid)
+                                Button("Reject") {
+                                    gameState.rejectTransferOffer(offer.id)
+                                    ticker.insert("Rejected bid for \(offer.playerName).", at: 0)
+                                }
+                                .buttonStyle(.gfOutline)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .gfCard()
+                    }
+                }
+
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         if ticker.isEmpty {

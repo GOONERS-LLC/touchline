@@ -146,7 +146,8 @@ public final class DataLoader {
         }
 
         return file.teams.map { raw in
-            let confederation = Confederation(rawValue: raw.confederation ?? "UEFA") ?? .uefa
+            let confederation = raw.confederation.flatMap { Confederation(rawValue: $0) }
+                ?? Confederation.of(nation: raw.name) ?? .uefa
             let players = raw.players.map { rp -> Player in
                 let rawPlayer = RawPlayerData(
                     firstName: rp.firstName,

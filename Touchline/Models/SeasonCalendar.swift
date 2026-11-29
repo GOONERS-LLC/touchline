@@ -40,9 +40,43 @@ public enum SeasonCalendar {
 
     /// Days after the opening Saturday that a slot is played.
     public static func dayOffset(forSlot slot: Int) -> Int {
+        let base = baseDayOffset(forSlot: slot)
+        return base + breakDays(after: base)
+    }
+
+    private static func baseDayOffset(forSlot slot: Int) -> Int {
         guard slot >= 1 else { return 0 }
         if slot <= table.count { return table[slot - 1].dayOffset }
         return table.last!.dayOffset + (slot - table.count) * 7
+    }
+
+    // MARK: - International breaks
+
+    /// Whether the season being played stops for international windows. Set
+    /// from the save (seasons begun before breaks existed keep their dates)
+    /// and switched on whenever a new season's fixtures are drawn.
+    public static var internationalBreaks = false
+
+    /// The Saturdays (1-based) after which the clubs stop for an
+    /// international window: September, October, November and March.
+    public static let breakAfterSaturdays = [5, 9, 13, 30]
+
+    /// Extra days added to a slot that falls after one or more breaks.
+    private static func breakDays(after base: Int) -> Int {
+        guard internationalBreaks else { return 0 }
+        return breakAfterSaturdays.filter { base > ($0 - 1) * 7 }.count * 7
+    }
+
+    /// Days after the opening Saturday of each international window's two
+    /// match days (a Thursday and the Sunday after), in season order.
+    /// Without breaks the matches still fall on those days, between the
+    /// weekend and midweek rounds.
+    public static func internationalWindowOffsets() -> [(month: Int, offsets: [Int])] {
+        let months = [9, 10, 11, 3]
+        return breakAfterSaturdays.enumerated().map { index, saturday in
+            let saturdayOffset = dayOffset(forSlot: Self.saturday(saturday))
+            return (months[index], [saturdayOffset + 5, saturdayOffset + 8])
+        }
     }
 
     public static func isMidweek(_ slot: Int) -> Bool {

@@ -78,6 +78,9 @@ extension GameState {
         if offersAfter > offersBefore {
             ticker.append("\(clock) A late bid has come in for one of your players. Check your inbox!")
         }
+        if gameMode == .createClub {
+            ticker += ownerDeadlineHour(hour)
+        }
         if hour == Self.deadlineDayLastHour {
             ticker.append("23:00 The window has slammed shut. No more deals until it reopens.")
             addNews(headline: "The Transfer Window Has Closed",

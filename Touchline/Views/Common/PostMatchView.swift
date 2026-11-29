@@ -134,7 +134,25 @@ public struct PostMatchView: View {
     /// once per user match and its effect is immediately explained.
     @ViewBuilder
     private func pressConferenceCard(fixture: Fixture) -> some View {
-        if let question = gameState.pressQuestion(for: fixture) {
+        if gameState.gameMode == .createClub, let question = gameState.ownerPressQuestion(for: fixture) {
+            VStack(alignment: .leading, spacing: 12) {
+                GFSectionHeader(title: "Chairman's Press", icon: "microphone.fill")
+                Text(question)
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(OwnerPressTone.allCases) { tone in
+                    Button {
+                        pressResponse = gameState.answerOwnerPress(fixtureId: fixture.id, tone: tone)
+                    } label: {
+                        Text(tone.rawValue)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityHint("Answer the post-match chairman press question")
+                }
+            }
+            .gfCard()
+        } else if let question = gameState.pressQuestion(for: fixture) {
             VStack(alignment: .leading, spacing: 12) {
                 GFSectionHeader(title: "Press Conference", icon: "microphone.fill")
                 Text(question)
