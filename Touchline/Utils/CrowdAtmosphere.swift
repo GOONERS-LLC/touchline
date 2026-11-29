@@ -58,6 +58,10 @@ public final class CrowdAtmosphere {
     private var cache: [Clip: Data] = [:]
     private var intensity: Float = 0.4
     private var lastChant = Date.distantPast
+    /// Every scheduled reaction captures this value.  Leaving the live-match
+    /// screen invalidates it, so a delayed goal or whistle cannot restart
+    /// audio after the player has gone back to the hub.
+    private var matchGeneration = 0
 
     private init() {
         UserDefaults.standard.register(defaults: [Self.enabledKey: true, Self.volumeKey: 0.8])
@@ -85,6 +89,7 @@ public final class CrowdAtmosphere {
     /// Starts the crowd for a match at a stadium of the given size.
     public func startMatch(capacity: Int) {
         stopMatch()
+        matchGeneration += 1
         guard enabled else { return }
         try? AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default, options: [.mixWithOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -132,6 +137,7 @@ public final class CrowdAtmosphere {
     public func resume() { if enabled { bed?.play() } }
 
     public func stopMatch() {
+        matchGeneration += 1
         bed?.setVolume(0, fadeDuration: 0.6)
         let old = bed
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { old?.stop() }
@@ -270,8 +276,9 @@ public final class CrowdAtmosphere {
 
     private func play(_ clip: Clip, volume: Float, delay: TimeInterval = 0) {
         guard enabled else { return }
+        let generation = matchGeneration
         let work = { [weak self] in
-            guard let self, let p = self.player(clip) else { return }
+            guard let self, generation == self.matchGeneration, let p = self.player(clip) else { return }
             p.volume = min(1, volume * self.masterVolume)
             p.play()
             self.reactions.append(p)

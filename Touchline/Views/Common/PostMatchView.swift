@@ -19,6 +19,7 @@ public struct PostMatchView: View {
     private enum Step: Hashable { case report, playerOfMatch, results }
     @State private var step: Step = .report
     @State private var playedVerdict = false
+    @State private var pressResponse: String?
     /// The player-of-the-match profile opens over this screen, so closing it
     /// comes straight back here.
     @State private var profilePlayerId: UUID?
@@ -42,6 +43,7 @@ public struct PostMatchView: View {
                         matchFactsCard(res: res, home: home, away: away)
                         ratingsCard(res: res)
                         statsCard(res: res, home: home, away: away)
+                        pressConferenceCard(fixture: fixture)
                     case .playerOfMatch:
                         if let potm = potmPlayer(for: res) {
                             playerOfMatchScreen(potm, res: res)
@@ -127,6 +129,37 @@ public struct PostMatchView: View {
     }
 
     // MARK: - Scoreboard
+
+    /// A manager's answer belongs with the full-time report: it is available
+    /// once per user match and its effect is immediately explained.
+    @ViewBuilder
+    private func pressConferenceCard(fixture: Fixture) -> some View {
+        if let question = gameState.pressQuestion(for: fixture) {
+            VStack(alignment: .leading, spacing: 12) {
+                GFSectionHeader(title: "Press Conference", icon: "microphone.fill")
+                Text(question)
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(PressTone.allCases) { tone in
+                    Button {
+                        pressResponse = gameState.answerPressConference(fixtureId: fixture.id, tone: tone)
+                    } label: {
+                        Label(tone.rawValue, systemImage: tone.icon)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityHint("Answer the post-match press conference")
+                }
+            }
+            .gfCard()
+        } else if let pressResponse, !pressResponse.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                GFSectionHeader(title: "Press Conference", icon: "newspaper.fill")
+                Text(pressResponse).font(.subheadline)
+            }
+            .gfCard()
+        }
+    }
 
     /// "Full time. Arsenal 2, Chelsea 1. Victory. Goals: Saka 23', Havertz 61'; Palmer 80'."
     private func fullTimeSummary(res: MatchResult, home: Club, away: Club) -> String {

@@ -4721,11 +4721,12 @@ public final class GameState: Codable {
         
         self.season = Season(
             year: nextYear,
-            currentWeek: 1,
+            currentWeek: 0,
             currentPhase: .preseason,
             fixtures: allNewFixtures,
             currentDate: preseasonDate
         )
+        schedulePreseasonFriendlies(starting: startYearInt)
         activeMatchFixtureId = nil
         isMatchInProgress = false
         seedDomesticCups()
@@ -4981,6 +4982,42 @@ public final class GameState: Codable {
     /// Veterans retire each summer and every club is topped back up to a
     /// playable squad with young players, so the world does not slowly fill
     /// with 45-year-olds or collapse into squads that cannot field a team.
+    /// Gives a manager three optional-but-playable warm-up matches before
+    /// the league begins.  They use slot zero, which is intentionally before
+    /// the first competitive slot and therefore does not alter league tables
+    /// or bring cup rounds forward.
+    private func schedulePreseasonFriendlies(starting year: Int) {
+        guard gameMode == .manageClub, let user = userClub else { return }
+        let opponents = clubs
+            .filter { $0.id != user.id && !$0.isUserClub }
+            .sorted {
+                let leftGap = abs($0.reputation - user.reputation)
+                let rightGap = abs($1.reputation - user.reputation)
+                return leftGap == rightGap ? $0.name < $1.name : leftGap < rightGap
+            }
+        guard opponents.count >= 3 else { return }
+        let dates = ["08-01", "08-04", "08-07"]
+        for (index, opponent) in opponents.prefix(3).enumerated() {
+            // Alternate home and away so there is a genuine fitness and
+            // selection test, rather than three identical home exhibitions.
+            let home = index == 1 ? opponent.id : user.id
+            let away = index == 1 ? user.id : opponent.id
+            season.fixtures.append(Fixture(
+                homeClubId: home,
+                awayClubId: away,
+                matchWeek: 0,
+                date: "\(year)-\(dates[index])",
+                competition: "Pre-Season Friendly"
+            ))
+        }
+        addNews(
+            headline: "Pre-Season Schedule Set",
+            body: "Three friendlies have been arranged before the league campaign. Use them to test your squad and tactics.",
+            category: .general,
+            sender: "First-Team Coach"
+        )
+    }
+
     /// Summer housekeeping for AI club finances. Clubs deep in debt sell
     /// their most valuable players to survive; clubs sitting on more than a
     /// year's turnover in cash see a third of the excess leave the club
