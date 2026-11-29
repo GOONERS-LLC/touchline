@@ -1040,8 +1040,12 @@ public struct ClubFinances: Codable, Hashable {
             ? max(20, Int(20.0 + Double(rep - 20) * 0.55))
             : max(12, Int(12.0 + Double(rep - 20) * 0.4))
         let attendancePct = min(0.98, 0.55 + Double(rep - 20) / 120.0)
-        let gamesPerSeason = 19
-        let perGameMatchday = max(120_000, matchdayAnnual / gamesPerSeason)
+        // Gate receipts come from the ground itself: seats filled times the
+        // ticket price, plus food, drink and hospitality (about 60% on top).
+        // A bigger stadium earns more every home game.
+        _ = matchdayAnnual
+        let seatsSold = Double(max(500, capacity)) * attendancePct
+        let perGameMatchday = max(15_000, Int(seatsSold * Double(ticketPrice) * 1.6))
 
         // Wage budget is roughly 55% of turnover; transfer budget a third of it.
         let wageBudgetAnnual = Int(Double(turnover) * 0.70)

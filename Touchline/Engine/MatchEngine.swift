@@ -48,6 +48,8 @@ public struct MatchEngine {
         /// the user's side.
         public var userAutoSubs: MatchSettings.AutoSubTiming
         public var userAutoSubAggression: MatchSettings.AutoSubAggression
+        /// The weather on the day.
+        public var weather: MatchWeather = .clear
         /// The second leg of a two-legged knockout tie: extra time and
         /// penalties follow if the sides are level on aggregate. The carries
         /// are the goals each side (as home and away tonight) scored in the
@@ -477,9 +479,10 @@ public struct MatchEngine {
                 shortText: config.derbyIntensity > 0
                     ? "Derby day! \(homeClub.name) vs \(awayClub.name) is underway."
                     : "Kick-off! \(homeClub.name) vs \(awayClub.name) is underway.",
-                detailText: config.derbyIntensity > 0
+                detailText: (config.derbyIntensity > 0
                     ? "A ferocious atmosphere at \(homeClub.stadium) as the referee gets the derby underway. Bragging rights are on the line."
-                    : "The referee blows the whistle and the match begins at \(homeClub.stadium).",
+                    : "The referee blows the whistle and the match begins at \(homeClub.stadium).")
+                    + " " + config.weather.kickOffLine,
                 isHomeTeam: true
             ))
             let empty = MatchResult(homeClubId: homeClub.id, awayClubId: awayClub.id, homeGoals: 0, awayGoals: 0,
@@ -641,7 +644,12 @@ public struct MatchEngine {
                               minute: Int, goalDiff: Int, isUserSide: Bool) -> Setup {
         let coaching = isHome ? config.homeCoachingMultiplier : config.awayCoachingMultiplier
         let venue = (isHome && !config.neutralVenue) ? Tuning.homeAdvantage : 1.0
-        let boost = coaching * venue
+        var boost = coaching * venue
+        // A leader on the pitch lifts a side that is behind.
+        if goalDiff < 0, side.active.contains(where: { $0.isOnPitch && $0.player.personality == .leader }) {
+            boost *= 1.015
+        }
+        let bigMatch = config.isKnockout || config.derbyIntensity > 0
 
         var defSum = 0.0, defW = 0.0, midSum = 0.0, midW = 0.0, attSum = 0.0, attW = 0.0
         var allSum = 0.0, allN = 0.0
@@ -654,10 +662,12 @@ public struct MatchEngine {
             // solid defenders, holding midfielders and centre-forwards win
             // more of their duels.
             switch p.slot {
-            case .GK: skill *= 1 + p.player.keeperReach
+            case .GK: skill *= (1 + p.player.keeperReach) / config.weather.keeperErrorFactor
             case .CB, .CDM, .ST, .CF: skill *= 1 + p.player.physicalPresence * 0.5
             default: skill *= 1 + p.player.physicalPresence * 0.2
             }
+            // Big-game players step up in knockouts and derbies; nervous ones shrink.
+            if bigMatch { skill *= p.player.personality.bigMatchFactor }
             switch p.slot {
             case .GK:
                 keeper = skill
@@ -838,8 +848,8 @@ public struct MatchEngine {
         let userIsAway = awayClub.id == config.userClubId
 
         // Legs tire.
-        updateFatigue(&state.home, tactics: homeClub.tactics)
-        updateFatigue(&state.away, tactics: awayClub.tactics)
+        updateFatigue(&state.home, tactics: homeClub.tactics, weather: config.weather)
+        updateFatigue(&state.away, tactics: awayClub.tactics, weather: config.weather)
 
         // Injuries that cannot wait, and substitutions.
         handleForcedChanges(&state, homeClub: homeClub, awayClub: awayClub, minute: minute, config: config)
@@ -1011,7 +1021,7 @@ public struct MatchEngine {
     ) {
         let defTactics = def.tactics
         let (r, pShot, xgShift, cornerMod, offsideMod) = attackingProfile(att, def)
-        if Double.random(in: 0..<1) < pShot * marginModifier {
+        if Double.random(in: 0..<1) < pShot * marginModifier * config.weather.shotFactor {
             openPlayShot(attackerIsHome: attackerIsHome, ratio: r, xgShift: xgShift, isCounter: false,
                          state: &state, homeClub: homeClub, awayClub: awayClub, minute: minute, keeper: def.keeper)
         } else {
@@ -1051,6 +1061,7 @@ public struct MatchEngine {
         var foulChance = Tuning.foulPerMinute
         switch defTactics.pressing { case .low: foulChance *= 0.85; case .medium: break; case .high: foulChance *= 1.15 }
         foulChance += Double(config.derbyIntensity) * 0.03
+        foulChance *= config.weather.foulFactor
         if Double.random(in: 0..<1) < foulChance {
             foul(defendingIsHome: !attackerIsHome, state: &state, homeClub: homeClub, awayClub: awayClub, minute: minute,
                  keeper: def.keeper, config: config)
@@ -1435,6 +1446,7 @@ public struct MatchEngine {
         let tackling = Double(fouler.player.attributes.tackling)
         var cardChance = Tuning.cardPerFoul * (0.55 + aggression / 110.0) * (1.25 - tackling / 200.0)
         if fouler.yellowCards > 0 { cardChance *= 0.55 }   // a booked man is careful
+        cardChance *= fouler.player.personality.cardFactor   // hotheads see more cards
         if isPenalty { cardChance += 0.25 }
         cardChance += Double(config.derbyIntensity) * 0.03
         let straightRed = Double.random(in: 0..<1) < Tuning.straightRedPerFoul * (isPenalty ? 4 : 1) * (0.6 + aggression / 100.0)
@@ -1646,8 +1658,8 @@ public struct MatchEngine {
 
     // MARK: - Fatigue
 
-    private static func updateFatigue(_ side: inout SideState, tactics: Tactics) {
-        var drain = tactics.pressing.staminaDrainMultiplier
+    private static func updateFatigue(_ side: inout SideState, tactics: Tactics, weather: MatchWeather = .clear) {
+        var drain = tactics.pressing.staminaDrainMultiplier * weather.fatigueFactor
         switch tactics.tempo { case .fast: drain *= 1.08; case .normal: break; case .slow: drain *= 0.94 }
         for idx in side.active.indices where side.active[idx].isOnPitch {
             side.active[idx].minutesPlayed += 1
@@ -1658,6 +1670,7 @@ public struct MatchEngine {
             let fitness = side.active[idx].player.matchFitness
             let fitnessDrain = 1.0 + max(0, 85 - fitness) / 100.0
             let perMinute = max(0.08, 0.56 - stamina * 0.0031) * drain * positionDrain * fitnessDrain
+                * side.active[idx].player.personality.fatigueFactor
             side.active[idx].currentFatigue = min(100.0, side.active[idx].currentFatigue + perMinute)
         }
     }

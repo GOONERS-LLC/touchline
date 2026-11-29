@@ -483,7 +483,7 @@ struct ClubEditView: View {
                 }
                 Section("Stadium") {
                     LabeledContent("Name") { TextField("Stadium", text: club.stadium).multilineTextAlignment(.trailing) }
-                    EditorSlider(title: "Capacity", value: club.stadiumCapacity, range: 500...120_000, step: 500,
+                    EditorSlider(title: "Capacity", value: club.stadiumCapacity, range: 500...250_000, step: 500,
                                  format: { $0.formatted() })
                 }
                 Section(header: Text("Money"), footer: Text("Left at zero, the game sets them from the club's size.")) {

@@ -167,6 +167,7 @@ struct HubContinueLabel: View {
 public struct DashboardView: View {
     @Environment(GameState.self) private var gameState
     @State private var showingCalendar = false
+    @State private var showingDeadline = false
 
     public var body: some View {
         ScrollView {
@@ -265,11 +266,21 @@ public struct DashboardView: View {
                 .environment(gameState)
             }
         }
-        .fullScreenCover(isPresented: $showingCalendar) {
+        .fullScreenCover(isPresented: $showingCalendar, onDismiss: {
+            // The calendar stops on deadline day: play it next.
+            if gameState.deadlineDayDue { showingDeadline = true }
+        }) {
             CalendarAdvanceView { _ in
                 showingCalendar = false
                 try? SaveManager.shared.autoSave(gameState: gameState)
             }
+        }
+        .fullScreenCover(isPresented: $showingDeadline) {
+            DeadlineDayView { showingDeadline = false }
+                .environment(gameState)
+        }
+        .onAppear {
+            if gameState.deadlineDayDue && !showingCalendar { showingDeadline = true }
         }
     }
 
@@ -401,8 +412,13 @@ public struct DashboardView: View {
             if gameState.selectTodaysUserFixture() { gameState.currentScreen = .matchDay }
         } else if gameState.matchSettings.animateCalendar && gameState.nextUserFixture != nil {
             showingCalendar = true
+        } else if gameState.gameMode == .manageClub {
+            // Stops on match day (the button then offers the match) or on
+            // transfer deadline day.
+            gameState.advanceToMatchOrDeadline()
+            try? SaveManager.shared.autoSave(gameState: gameState)
+            if gameState.deadlineDayDue { showingDeadline = true }
         } else {
-            // Stops on match day; the button then offers the match.
             gameState.continueToMatchDay()
         }
     }

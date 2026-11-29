@@ -179,4 +179,46 @@ extension GameState {
         )
         return "Approved. The \(kind.title.lowercased()) is now level \(level + 1)."
     }
+
+    // MARK: - Stadium expansion
+
+    /// Seats a new stand would add.
+    public var stadiumExpansionSeats: Int {
+        guard let club = userClub else { return 0 }
+        return max(1_500, Int(Double(club.stadiumCapacity) * 0.15))
+    }
+
+    /// Roughly how much more each home game would bring in after expanding.
+    public var stadiumExpansionExtraGate: Int {
+        guard let club = userClub, club.stadiumCapacity > 0 else { return 0 }
+        return Int(Double(club.finances.matchdayIncome) * Double(stadiumExpansionSeats) / Double(club.stadiumCapacity))
+    }
+
+    /// The manager asks the board for a new stand: paid from the bank, and
+    /// every home game after it earns more. The board won't go into the red
+    /// for it, and a club that can't fill its ground won't build more seats.
+    @discardableResult
+    public func requestStadiumExpansion() -> String {
+        guard let idx = clubs.firstIndex(where: { $0.isUserClub }) else { return "You do not have a club." }
+        let club = clubs[idx]
+        let cost = club.stadiumExpansionCost
+        if club.finances.averageAttendancePct < 0.75 {
+            return "The board say no: the ground is only \(Int(club.finances.averageAttendancePct * 100))% full on average. Fill it first."
+        }
+        if club.stadiumCapacity >= 120_000 {
+            return "The stadium is as big as the board will ever go."
+        }
+        let seats = stadiumExpansionSeats
+        let extra = stadiumExpansionExtraGate
+        guard clubs[idx].expandStadium() else {
+            return "The board can't fund it: the \(Player.formatCurrency(cost)) build is more than the bank balance allows."
+        }
+        addNews(
+            headline: "New Stand Opens at \(club.stadium)",
+            body: "The board approved \(Player.formatCurrency(cost)) for a new stand. \(club.stadium) now holds \(clubs[idx].stadiumCapacity.formatted()), \(seats.formatted()) more than before, worth about \(Player.formatCurrency(extra)) more at every home game. A bigger, louder crowd, too.",
+            category: .board,
+            sender: "The Board"
+        )
+        return "Approved. \(club.stadium) now holds \(clubs[idx].stadiumCapacity.formatted())."
+    }
 }

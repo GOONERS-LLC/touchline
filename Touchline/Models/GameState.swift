@@ -394,6 +394,8 @@ public final class GameState: Codable {
         }
         state.rivalries = DataLoader.loadRivalries(for: clubs)
         state.payEuropeanParticipationFees()
+        // Players who can play more than one role get their other positions.
+        state.assignSecondaryPositions()
         return state
     }
 
@@ -565,6 +567,8 @@ public final class GameState: Codable {
     public func loadCareer(from loaded: GameState) {
         replaceContents(with: loaded)
         compactArchivedResults()
+        // Older saves: give one-position players the other roles they suit.
+        assignSecondaryPositions()
         seedRivalriesIfNeeded()
         isMatchInProgress = false
         negotiationTargetPlayerId = nil
@@ -2540,6 +2544,7 @@ public final class GameState: Codable {
             homeCoachingMultiplier: coachingMultiplier(for: fixture.homeClubId),
             awayCoachingMultiplier: coachingMultiplier(for: fixture.awayClubId)
         )
+        config.weather = MatchWeather.forMatch(date: fixture.date, country: homeClub.leagueTier.country)
         if let carry {
             config.isSecondLeg = true
             config.homeAggregateCarry = carry.home
@@ -2820,7 +2825,7 @@ public final class GameState: Codable {
     // MARK: - Transfer Windows
 
     /// The in-game month (1-12), from the "yyyy-MM-dd" calendar date.
-    private var currentMonth: Int {
+    var currentMonth: Int {
         let parts = season.currentDate.split(separator: "-")
         return parts.count >= 2 ? Int(parts[1]) ?? 8 : 8
     }
@@ -4671,6 +4676,8 @@ public final class GameState: Codable {
     public func startNewSeason() {
         // Loanees go home before contracts, retirements and squad sizes are reviewed.
         returnLoanedPlayers()
+        // New signings and academy graduates get their secondary positions.
+        assignSecondaryPositions()
         // Older saves: leagues no longer in the game leave between seasons.
         pruneLeaguesOutsideTheGame()
         clinchedHonours = []

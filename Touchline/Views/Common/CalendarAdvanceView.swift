@@ -105,10 +105,10 @@ struct CalendarAdvanceView: View {
     /// Mail worth stopping the calendar for: anything needing a decision,
     /// the board, contracts, injuries and the club's own transfer business.
     private func isImportant(_ item: NewsItem) -> Bool {
-        if let offerId = item.transferOfferId,
-           gameState.pendingTransferOffers.contains(where: { $0.id == offerId && $0.isLive }) {
-            return true
-        }
+        // Any transfer bid or reply about one of our deals.
+        if item.transferOfferId != nil { return true }
+        // The coach's report on who has improved (or slipped) in training.
+        if item.sender == "First-Team Coach" { return true }
         switch item.category {
         case .board, .contractExpiry, .injury: return true
         case .transfer:
@@ -219,6 +219,12 @@ struct CalendarAdvanceView: View {
             switch step {
             case .advanced(let date):
                 currentDate = date
+                // Transfer deadline day: stop here and play it.
+                if gameState.deadlineDayDue {
+                    try? await Task.sleep(for: .milliseconds(600))
+                    finish(false)
+                    return
+                }
                 // The next fixture can change (e.g. a European tie scheduled).
                 if let next = gameState.nextUserFixture?.date, next != targetDate {
                     targetDate = next
@@ -241,7 +247,8 @@ struct CalendarAdvanceView: View {
         guard !finished else { return }
         if arrived { finish(true); return }
         finished = true
-        let reached = gameState.advanceCalendar()
+        // Skipping still stops on transfer deadline day.
+        let reached = gameState.gameMode == .manageClub ? gameState.advanceToMatchOrDeadline() : gameState.advanceCalendar()
         onFinish(reached)
     }
 

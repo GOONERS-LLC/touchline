@@ -1673,6 +1673,21 @@ public struct TrainingView: View {
                             }
                         }
                     }
+                    // The ground itself: more seats, more gate money every home game.
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Stadium").fontWeight(.semibold)
+                            Spacer()
+                            Text("\(club.stadiumCapacity.formatted()) seats").font(.subheadline.monospacedDigit())
+                        }
+                        Text("About \(Int(club.finances.averageAttendancePct * 100))% full, \(Player.formatCurrency(club.finances.matchdayIncome)) a home game. A new stand adds \(gameState.stadiumExpansionSeats.formatted()) seats and about \(Player.formatCurrency(gameState.stadiumExpansionExtraGate)) a game.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button("Ask the Board for a New Stand (\(Player.formatCurrency(club.stadiumExpansionCost)))") {
+                            message = gameState.requestStadiumExpansion()
+                            try? SaveManager.shared.autoSave(gameState: gameState)
+                        }
+                        .font(.subheadline)
+                    }
                 }
 
                 Section("Squad Pulse") {
@@ -3233,6 +3248,11 @@ extension PlayerDetailView {
                 // What his build does on the pitch.
                 Text(player.buildSummary)
                     .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                // His character, and what it does on the pitch.
+                Text("\(player.personality.rawValue): \(player.personality.effect)")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
