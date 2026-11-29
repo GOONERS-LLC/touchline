@@ -2489,6 +2489,7 @@ public final class GameState: Codable {
               let homeIdx = clubs.firstIndex(where: { $0.id == fixture.homeClubId }),
               let awayIdx = clubs.firstIndex(where: { $0.id == fixture.awayClubId }) else { return false }
         if liveMatch?.fixtureId == fixtureId { return true }
+        let autoPicked = matchSettings.autoSelectMatchdayLineup && !hasMatchOnlyLineup
         var prepared = prepareMatch(fixture, homeIdx: homeIdx, awayIdx: awayIdx)
         // In a live match the manager is asked before an injured player of
         // his is replaced.
@@ -2499,8 +2500,14 @@ public final class GameState: Codable {
                                      config: prepared.config)
         // Changes for this match are for this match only; the usual lineup
         // returns afterwards unless the manager keeps it.
-        if prepared.config.userClubId != nil {
+        if let uid = prepared.config.userClubId {
             beginMatchOnlyLineup()
+            // An automatic pick also chooses the formation and the captain
+            // and set-piece takers. Copying only the eleven would put the
+            // picked players into the usual formation from the first minute.
+            if autoPicked, let userIdx = clubs.firstIndex(where: { $0.id == uid }) {
+                clubs[userIdx].tactics = prepared.home.id == uid ? prepared.home.tactics : prepared.away.tactics
+            }
             syncUserLineupToPitch()
         }
         return true
