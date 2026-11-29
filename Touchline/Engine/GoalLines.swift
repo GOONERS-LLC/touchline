@@ -13,6 +13,7 @@ enum GoalLines {
 
     static func body(type: Commentary.GoalType, scorer: Player, assister: Player?, keeper: String,
                      club: Club, opponent: Club, minute: Int) -> String {
+        if CommentaryLines.quiet { return "" }
         let S = scorer.fullName
         let s = scorer.lastName
         let A = assister?.fullName ?? "a team-mate"

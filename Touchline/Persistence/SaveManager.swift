@@ -282,6 +282,8 @@ public final class SaveManager {
             pendingAutoSave = nil
             pendingLock.unlock()
             try? write(next, to: .autoSave)
+            // A copy outside the app, if the player has chosen a folder.
+            SaveBackup.shared.backUpSoon()
         }
     }
 

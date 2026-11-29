@@ -652,6 +652,12 @@ enum MoreLines {
 
 // The shootout pools are reached through CommentaryLines like the rest.
 extension CommentaryLines {
+    /// Set while the engine plays a match nobody will read (two other
+    /// clubs): the pools then hand back an empty line instead of building
+    /// dozens of sentences to pick one. That text was thrown away within a
+    /// week anyway, and building it slowed every simulated round.
+    static var quiet = false
+
     static func shootoutScored(taker: Player, keeper: String) -> [String] { MoreLines.shootoutScored(taker: taker, keeper: keeper) }
     static func shootoutSaved(taker: Player, keeper: Player) -> [String] { MoreLines.shootoutSaved(taker: taker, keeper: keeper) }
     static func shootoutMissed(taker: Player) -> [String] { MoreLines.shootoutMissed(taker: taker) }

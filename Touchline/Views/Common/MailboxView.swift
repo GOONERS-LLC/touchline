@@ -18,6 +18,55 @@ public struct MailboxView: View {
 
     enum DeleteScope { case read, all }
 
+    /// Ticked in the question: delete straight away from now on.
+    @AppStorage("tlDeleteAllMailNoAsk") private var skipDeleteAllQuestion = false
+    @AppStorage("tlDeleteReadMailNoAsk") private var skipDeleteReadQuestion = false
+    @State private var dontAskAgain = false
+
+    private func askOrDelete(_ scope: DeleteScope) {
+        if (scope == .all && skipDeleteAllQuestion) || (scope == .read && skipDeleteReadQuestion) {
+            performDelete(scope)
+        } else {
+            dontAskAgain = false
+            confirmDelete = scope
+        }
+    }
+
+    private func performDelete(_ scope: DeleteScope) {
+        gameState.deleteAllMail(readOnly: scope == .read)
+        announce(scope == .all ? "All messages deleted" : "Read messages deleted")
+        save()
+    }
+
+    /// "Delete every message?" with a Don't ask again box.
+    private var deleteQuestion: some View {
+        let scope = confirmDelete ?? .all
+        return VStack(spacing: 16) {
+            Text(scope == .all ? "Delete every message?" : "Delete all read messages?")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            Text("Deleted messages can't be brought back. Transfer offers stay in Transfers.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Toggle("Don't ask again", isOn: $dontAskAgain)
+                .toggleStyle(CheckboxToggle())
+            HStack(spacing: 12) {
+                Button("Cancel") { confirmDelete = nil }
+                    .buttonStyle(.gfOutline)
+                Button(scope == .all ? "Delete All" : "Delete Read", role: .destructive) {
+                    if dontAskAgain {
+                        if scope == .all { skipDeleteAllQuestion = true } else { skipDeleteReadQuestion = true }
+                    }
+                    confirmDelete = nil
+                    performDelete(scope)
+                }
+                .buttonStyle(.gfDanger)
+            }
+        }
+        .padding(24)
+    }
+
     private func toggleRead(_ item: NewsItem) {
         if item.isRead { gameState.markMailUnread(id: item.id) } else { gameState.markMailRead(id: item.id) }
         announce(item.isRead ? "Marked unread" : "Marked read")
@@ -64,10 +113,10 @@ public struct MailboxView: View {
                     .buttonStyle(.bordered)
                     .disabled(gameState.unreadMailCount == 0)
                     .accessibilityLabel("Mark all messages as read")
-                    Button("Delete Read", role: .destructive) { confirmDelete = .read }
+                    Button("Delete Read", role: .destructive) { askOrDelete(.read) }
                         .buttonStyle(.bordered)
                         .accessibilityLabel("Delete all read messages")
-                    Button("Delete All", role: .destructive) { confirmDelete = .all }
+                    Button("Delete All", role: .destructive) { askOrDelete(.all) }
                         .buttonStyle(.bordered)
                         .accessibilityLabel("Delete every message")
                 }
@@ -112,18 +161,6 @@ public struct MailboxView: View {
                             } label: {
                                 MailSubjectRow(item: item)
                             }
-                            .accessibilityActions {
-                                if !item.isRead {
-                                    Button("Mark as Read") {
-                                        gameState.markMailRead(id: item.id)
-                                        try? SaveManager.shared.autoSave(gameState: gameState)
-                                    }
-                                }
-                                Button("Delete", role: .destructive) {
-                                    gameState.deleteMail(id: item.id)
-                                    try? SaveManager.shared.autoSave(gameState: gameState)
-                                }
-                            }
                             .listRowBackground(item.isRead ? Color.gfSurface : Color(hex: "1E3E70"))
                             // Swipe left to delete, right to mark read or
                             // unread. VoiceOver offers the same as actions.
@@ -146,18 +183,9 @@ public struct MailboxView: View {
             }
         }
         .listRowSpacing(8)
-        .confirmationDialog(confirmDelete == .all ? "Delete every message?" : "Delete all read messages?",
-                            isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }),
-                            titleVisibility: .visible) {
-            Button(confirmDelete == .all ? "Delete All" : "Delete Read", role: .destructive) {
-                gameState.deleteAllMail(readOnly: confirmDelete == .read)
-                announce(confirmDelete == .all ? "All messages deleted" : "Read messages deleted")
-                confirmDelete = nil
-                save()
-            }
-            Button("Cancel", role: .cancel) { confirmDelete = nil }
-        } message: {
-            Text("Deleted messages can't be brought back.")
+        .sheet(isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } })) {
+            deleteQuestion
+                .presentationDetents([.height(300)])
         }
         .stadiumBackground()
         .navigationTitle("Messages")
@@ -908,5 +936,25 @@ struct FixtureCardRow: View {
         }
         let tie = gameState.tieLines(for: fixture).map { " \($0)." }.joined()
         return "\(fixture.competition), \(when): \(h) versus \(a)\(derbyName.map { ", \($0)" } ?? "").\(tie)"
+    }
+}
+
+/// A tick box: a square that fills when on. Reads as a switch to VoiceOver.
+struct CheckboxToggle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square")
+                    .font(.title3)
+                    .accessibilityHidden(true)
+                configuration.label
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(configuration.isOn ? "Ticked" : "Not ticked")
     }
 }

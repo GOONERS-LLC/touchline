@@ -569,6 +569,8 @@ public final class GameState: Codable {
         compactArchivedResults()
         // Older saves: give one-position players the other roles they suit.
         assignSecondaryPositions()
+        // Older saves can hold tens of thousands of stories: trim them.
+        trimNews()
         seedRivalriesIfNeeded()
         isMatchInProgress = false
         negotiationTargetPlayerId = nil
@@ -1023,7 +1025,12 @@ public final class GameState: Codable {
         processAILoans()
         processTransferNegotiations()
         processAIIncomingBids()
-        
+
+        // Keep the world's match records lean as the season goes: other
+        // clubs' results only need their scores (this used to happen only
+        // at launch, so a long session grew slower and slower).
+        compactArchivedResults()
+
         // 4. Move to the next slot on the season calendar (a Saturday or a
         // Wednesday cup night). Taken straight from the calendar, so a midweek
         // European game can never push the date past the next match; it only
@@ -1194,6 +1201,8 @@ public final class GameState: Codable {
             homeCoachingMultiplier: coachingMultiplier(for: home),
             awayCoachingMultiplier: coachingMultiplier(for: away)
         )
+        // Only ties involving the user are narrated in full.
+        if let uid = userClubId { config.narrate = home == uid || away == uid }
         // A second leg level on aggregate goes to extra time and penalties
         // (the final, a single match, is a knockout too).
         if let tie = europeanTie(home: home, away: away, week: week) {
@@ -1291,6 +1300,16 @@ public final class GameState: Codable {
     /// How much a club's manager lifts (or drags) its performance. AI clubs are
     /// neutral; the user's club reflects the manager's coaching ability in
     /// manager mode, or the appointed manager's quality in owner mode.
+    /// In domestic cup ties a club's stature counts a little: the bigger
+    /// club carries more belief (and a deeper squad) into a knockout, worth
+    /// up to about 4% either way.
+    func cupStature(_ fixture: Fixture, home: Bool) -> Double {
+        guard fixture.isCupTie, !fixture.isEuropean, !fixture.competition.hasSuffix(Self.playOffSuffix),
+              let h = club(withId: fixture.homeClubId), let a = club(withId: fixture.awayClubId) else { return 1.0 }
+        let edge = max(-0.04, min(0.04, Double(h.reputation - a.reputation) * 0.0015))
+        return home ? 1 + edge : 1 - edge
+    }
+
     public func coachingMultiplier(for clubId: UUID) -> Double {
         guard clubId == userClubId else { return 1.0 }
         let rating = gameMode == .createClub ? owner.managerRating : manager.overallCoaching
@@ -2541,10 +2560,12 @@ public final class GameState: Codable {
             isKnockout: fixture.isCupTie && !isPlayOffFirstLeg
                 && (!fixture.isEuropean || fixture.cupRound == "Final" || carry != nil),
             derbyIntensity: rivalry(between: fixture.homeClubId, and: fixture.awayClubId)?.intensity ?? 0,
-            homeCoachingMultiplier: coachingMultiplier(for: fixture.homeClubId),
-            awayCoachingMultiplier: coachingMultiplier(for: fixture.awayClubId)
+            homeCoachingMultiplier: coachingMultiplier(for: fixture.homeClubId) * cupStature(fixture, home: true),
+            awayCoachingMultiplier: coachingMultiplier(for: fixture.awayClubId) * cupStature(fixture, home: false)
         )
         config.weather = MatchWeather.forMatch(date: fixture.date, country: homeClub.leagueTier.country)
+        // Only the user's own matches are read; the rest just need a score.
+        config.narrate = userClubId.map { fixture.involves(clubId: $0) } ?? true
         if let carry {
             config.isSecondLeg = true
             config.homeAggregateCarry = carry.home
@@ -6325,6 +6346,28 @@ public final class GameState: Codable {
             transferOfferId: transferOfferId
         )
         news.insert(item, at: 0)
+        // Trimmed now and then, not on every story.
+        if news.count > 1_400 { trimNews() }
+    }
+
+    /// Keeps the news list from growing for ever (it held every story from
+    /// every league in the world, slowing every screen and every save the
+    /// longer a career went on). Kept: every unread message, anything tied
+    /// to a live transfer offer, the latest 500 read messages and the latest
+    /// 400 world stories. Newest first, as before.
+    func trimNews() {
+        let liveOffers = Set(pendingTransferOffers.filter(\.isLive).map(\.id))
+        var readMail = 0, world = 0
+        news = news.filter { item in
+            if let offer = item.transferOfferId, liveOffers.contains(offer) { return true }
+            if item.isInboxMessage {
+                if !item.isRead { return true }
+                readMail += 1
+                return readMail <= 500
+            }
+            world += 1
+            return world <= 400
+        }
     }
 
     /// Number of unread manager messages.

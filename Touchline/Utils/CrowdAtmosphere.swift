@@ -16,7 +16,7 @@ import Foundation
 public final class CrowdAtmosphere {
     public static let shared = CrowdAtmosphere()
 
-    enum Clip: String {
+    enum Clip: String, CaseIterable {
         case bedSmall = "crowd_bed_small"
         case bedMedium = "crowd_bed_medium"
         case bedLarge = "crowd_bed_large"
@@ -55,6 +55,12 @@ public final class CrowdAtmosphere {
 
     private var bed: AVAudioPlayer?
     private var reactions: [AVAudioPlayer] = []
+    /// Ready-made players for each reaction clip, reused instead of decoding
+    /// a fresh one for every kick, whistle and cheer (that stalled the main
+    /// thread several times a second at Very Fast).
+    private var pool: [Clip: [AVAudioPlayer]] = [:]
+    /// When each clip last started, so the same sound doesn't stack up.
+    private var lastStarted: [Clip: Date] = [:]
     private var cache: [Clip: Data] = [:]
     private var intensity: Float = 0.4
     private var lastChant = Date.distantPast
@@ -87,8 +93,12 @@ public final class CrowdAtmosphere {
     // MARK: - Match control
 
     /// Starts the crowd for a match at a stadium of the given size.
-    public func startMatch(capacity: Int) {
+    /// A European night, a cup tie or a derby: a louder, busier crowd.
+    private var bigOccasion = false
+
+    public func startMatch(capacity: Int, bigOccasion: Bool = false) {
         stopMatch()
+        self.bigOccasion = bigOccasion
         matchGeneration += 1
         guard enabled else { return }
         try? AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default, options: [.mixWithOthers])
@@ -96,7 +106,7 @@ public final class CrowdAtmosphere {
         let clip: Clip = capacity >= 50_000 ? .bedLarge : capacity >= 18_000 ? .bedMedium : .bedSmall
         guard let p = player(clip) else { return }
         p.numberOfLoops = -1
-        intensity = 0.4
+        intensity = bigOccasion ? 0.6 : 0.4
         p.volume = 0
         p.play()
         p.setVolume(bedVolume, fadeDuration: 1.5)
@@ -125,7 +135,7 @@ public final class CrowdAtmosphere {
     /// there from kick-off.
     public func warmUp() {
         DispatchQueue.global(qos: .utility).async {
-            for clip in [Clip.bedSmall, .bedMedium, .bedLarge, .whistle, .goal1, .groan, .ballKick, .whistleLong] {
+            for clip in Clip.allCases {
                 guard let url = Bundle.main.url(forResource: clip.rawValue, withExtension: "m4a"),
                       let d = try? Data(contentsOf: url) else { continue }
                 DispatchQueue.main.async { [weak self] in self?.cache[clip] = d }
@@ -187,7 +197,10 @@ public final class CrowdAtmosphere {
         // The stands do things of their own now and then: drums and songs
         // through the game, clapping to drive the side on, and whistles for
         // the referee to blow up when they're holding on late.
-        guard Date().timeIntervalSince(lastTerraceMoment) > 25, Int.random(in: 0..<14) == 0 else { return }
+        // Big occasions: the stands are busier.
+        let gap: Double = bigOccasion ? 15 : 25
+        let odds = bigOccasion ? 8 : 14
+        guard Date().timeIntervalSince(lastTerraceMoment) > gap, Int.random(in: 0..<odds) == 0 else { return }
         lastTerraceMoment = Date()
         if minute >= 80 && homeLeading {
             play(.fanWhistling, volume: 0.6)
@@ -274,15 +287,37 @@ public final class CrowdAtmosphere {
         }
     }
 
+    /// An idle player for the clip from the pool, or a new one (up to three
+    /// of each clip at once).
+    private func pooledPlayer(_ clip: Clip) -> AVAudioPlayer? {
+        var players = pool[clip] ?? []
+        if let idle = players.first(where: { !$0.isPlaying }) {
+            idle.currentTime = 0
+            return idle
+        }
+        guard players.count < 3, let fresh = player(clip) else { return nil }
+        players.append(fresh)
+        pool[clip] = players
+        return fresh
+    }
+
     private func play(_ clip: Clip, volume: Float, delay: TimeInterval = 0) {
         guard enabled else { return }
         let generation = matchGeneration
         let work = { [weak self] in
-            guard let self, generation == self.matchGeneration, let p = self.player(clip) else { return }
+            guard let self, generation == self.matchGeneration else { return }
+            // The same sound twice within a moment adds nothing but noise.
+            let now = Date()
+            if let last = self.lastStarted[clip], now.timeIntervalSince(last) < 0.4 { return }
+            // Never more than five reactions at once: the big moments still get through.
+            self.reactions.removeAll { !$0.isPlaying }
+            let big: Set<Clip> = [.goal1, .goal2, .goal3, .roarExcited, .roar2, .groan, .whistleLong, .titleParty]
+            if self.reactions.count >= 5 && !big.contains(clip) { return }
+            guard let p = self.pooledPlayer(clip) else { return }
+            self.lastStarted[clip] = now
             p.volume = min(1, volume * self.masterVolume)
             p.play()
             self.reactions.append(p)
-            self.reactions.removeAll { !$0.isPlaying && $0 !== p }
         }
         if delay > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work) } else { work() }
     }

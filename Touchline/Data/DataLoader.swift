@@ -214,7 +214,30 @@ public final class DataLoader {
                 return rawLeague
             }
         }
+        // England's non-league divisions are built in code; hand them over
+        // as data too, so the editor and datapacks include them.
+        if tier.country == .england, tier.level >= 5 { return builtInRawLeague(for: tier) }
         return nil
+    }
+
+    /// A built-in division (the National League and below) as editable data.
+    static func builtInRawLeague(for tier: LeagueTier) -> RawLeagueData? {
+        let (clubs, _) = buildFallbackTier(tier: tier, name: tier.displayName)
+        guard !clubs.isEmpty else { return nil }
+        let rawClubs = clubs.map { c in
+            RawClubData(
+                name: c.name, shortName: c.shortName, stadium: c.stadium, stadiumCapacity: c.stadiumCapacity,
+                primaryColor: c.primaryColor, secondaryColor: c.secondaryColor, city: c.city,
+                manager: "Head Coach", reputation: c.reputation, budget: nil, wageBudget: nil,
+                players: c.players.map { p in
+                    RawPlayerData(
+                        firstName: p.firstName, lastName: p.lastName, nationality: p.nationality, age: p.age,
+                        positions: p.positions.map(\.rawValue), overall: p.overall, potential: p.potential,
+                        preferredFoot: p.preferredFoot.rawValue, height: p.height, weight: p.weight,
+                        value: nil, wage: nil, contractYears: nil, specialties: nil)
+                })
+        }
+        return RawLeagueData(name: tier.displayName, tier: tier.rawValue, clubs: rawClubs)
     }
     
     // MARK: - Raw Club Conversion

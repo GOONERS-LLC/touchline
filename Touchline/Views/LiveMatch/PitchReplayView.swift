@@ -803,7 +803,9 @@ public struct LiveMatchView: View {
         // Coming back to a match in progress carries on from where it was.
         minute = session.map { $0.isFinished ? 0 : $0.paused.minutePlayed } ?? 0
         if let home = gameState.club(withId: fixture.homeClubId) {
-            CrowdAtmosphere.shared.startMatch(capacity: home.stadiumCapacity)
+            let occasion = fixture.isEuropean || fixture.isCupTie
+                || gameState.rivalry(between: fixture.homeClubId, and: fixture.awayClubId) != nil
+            CrowdAtmosphere.shared.startMatch(capacity: home.stadiumCapacity, bigOccasion: occasion)
         }
         // A screen-reader user follows the match in the Commentary tab.
         if voiceOverOn { pane = .commentary }

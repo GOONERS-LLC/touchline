@@ -50,6 +50,8 @@ public struct MatchEngine {
         public var userAutoSubAggression: MatchSettings.AutoSubAggression
         /// The weather on the day.
         public var weather: MatchWeather = .clear
+        /// Write commentary (off for matches between two other clubs).
+        public var narrate: Bool = true
         /// The second leg of a two-legged knockout tie: extra time and
         /// penalties follow if the sides are level on aggregate. The carries
         /// are the goals each side (as home and away tonight) scored in the
@@ -106,7 +108,7 @@ public struct MatchEngine {
         static let cardPerFoul = 0.165
         static let straightRedPerFoul = 0.0018
         static let penaltyPerFoul = 0.0125
-        static let directFreeKickPerFoul = 0.14
+        static let directFreeKickPerFoul = 0.19
         static let offsidePerMinute = 0.042
         static let counterBase = 0.010
         static let homeAdvantage = 1.035
@@ -454,6 +456,8 @@ public struct MatchEngine {
         resume: PausedMatch?,
         pauseAfter: Int?
     ) -> (MatchResult, PausedMatch?) {
+        CommentaryLines.quiet = !config.narrate
+        defer { CommentaryLines.quiet = false }
         var state: PausedMatch
         if var r = resume {
             r.stopReason = nil
@@ -1362,7 +1366,7 @@ public struct MatchEngine {
         guard let takerIdx = onPitch.first(where: { attSide.active[$0].player.id == attackingClub.tactics.freeKickTaker })
                 ?? onPitch.max(by: { attSide.active[$0].player.attributes.freeKicks < attSide.active[$1].player.attributes.freeKicks }) else { return }
         let taker = attSide.active[takerIdx].player
-        let xg = min(0.22, max(0.04, 0.12 * Double(taker.attributes.freeKicks) / 70.0))
+        let xg = min(0.26, max(0.05, 0.145 * Double(taker.attributes.freeKicks) / 70.0))
         attSide.shots += 1
         attSide.xG += xg
         let keeperFactor = min(1.25, max(0.75, 1.0 - (keeper - 65.0) * 0.008))

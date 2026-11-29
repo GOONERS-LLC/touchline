@@ -8,6 +8,7 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 public struct ContentView: View {
     @Environment(GameState.self) private var gameState
@@ -16,6 +17,19 @@ public struct ContentView: View {
     public init() {}
 
     private var isOwner: Bool { gameState.gameMode == .createClub }
+
+    /// Home, match day, the match and full time dress for a European night
+    /// when the next (or current) match is in Europe.
+    private var europeanNight: EuropeanNight {
+        switch gameState.currentScreen {
+        case .dashboard, .matchDay, .liveMatch, .postMatch:
+            let fixture = gameState.activeMatchFixture ?? gameState.nextUserFixture
+            guard let fixture, fixture.isEuropean else { return .none }
+            return EuropeanNight(competition: fixture.competition)
+        default:
+            return .none
+        }
+    }
 
     public var body: some View {
         // Money in the currency of the user's league (pounds, euros, ...).
@@ -105,6 +119,7 @@ public struct ContentView: View {
         }
         .groupBoxStyle(GFGroupBoxStyle())
         .environment(\.stadiumTheme, stadiumTheme)
+        .environment(\.europeanNight, europeanNight)
         .preferredColorScheme(stadiumTheme ? .dark : nil)
         .tint(stadiumTheme ? Color(hex: "FF8A65") : nil)
         .toolbarBackground(stadiumTheme ? Color(hex: "07171A").opacity(0.92) : Color(UIColor.systemBackground), for: .navigationBar)
@@ -3991,6 +4006,9 @@ public struct SettingsView: View {
     @State private var slotMetadata: [SaveSlot: SaveSlotMetadata] = [:]
     @State private var slotPendingLoad: SaveSlot?
     @State private var slotPendingDelete: SaveSlot?
+    @State private var pickingBackupFolder = false
+    @State private var pickingRestoreFolder = false
+    @State private var backupRefresh = false
     @State private var storageUsed = 0
     @State private var backupSize = 0
     @AppStorage("gfStadiumTheme") private var stadiumTheme = true
@@ -4211,6 +4229,62 @@ public struct SettingsView: View {
                 }
             }
             
+            // A copy of every save outside the app, which survives deleting it.
+            Section(header: Text("Backup"),
+                    footer: Text("iOS deletes Touchline's saves when you delete the app. Pick a folder in Files (iCloud Drive, or a folder you make in On My iPhone) and every save is copied there automatically. After reinstalling, tap Restore and pick the same folder.")) {
+                if SaveBackup.shared.isOn {
+                    LabeledContent("Backing up to", value: SaveBackup.shared.chosenFolderName ?? "Your folder")
+                    if let last = SaveBackup.shared.lastBackupText {
+                        LabeledContent("Last backup", value: last)
+                    }
+                    Button("Back Up Now") {
+                        SaveBackup.shared.backUpNow { ok in
+                            alertMessage = ok ? "Backed up." : "The backup folder couldn't be reached. Choose it again."
+                            showAlert = true
+                        }
+                    }
+                    Button("Choose a Different Folder") { pickingBackupFolder = true }
+                    Button("Stop Backing Up", role: .destructive) {
+                        SaveBackup.shared.turnOff()
+                        backupRefresh.toggle()
+                    }
+                } else {
+                    Button("Choose Backup Folder") { pickingBackupFolder = true }
+                }
+                Button("Restore from Backup") { pickingRestoreFolder = true }
+            }
+            .id(backupRefresh)
+            // One folder picker, for choosing the backup folder or restoring.
+            .fileImporter(isPresented: Binding(get: { pickingBackupFolder || pickingRestoreFolder },
+                                               set: { if !$0 { pickingBackupFolder = false; pickingRestoreFolder = false } }),
+                          allowedContentTypes: [.folder]) { result in
+                let restoring = pickingRestoreFolder
+                pickingBackupFolder = false
+                pickingRestoreFolder = false
+                guard case .success(let url) = result else { return }
+                if restoring {
+                    do {
+                        let count = try SaveBackup.shared.restore(from: url)
+                        alertMessage = count == 0
+                            ? "No Touchline backup was found in that folder."
+                            : "Restored \(count) files. Your saves are back: load one above."
+                        refreshSlotMetadata()
+                        refreshStorage()
+                    } catch {
+                        alertMessage = "The backup couldn't be restored from that folder."
+                    }
+                } else {
+                    do {
+                        try SaveBackup.shared.choose(folder: url)
+                        alertMessage = "Saves will be backed up to \(url.lastPathComponent). They'll survive deleting the app."
+                    } catch {
+                        alertMessage = "That folder can't be used for backups. Try another."
+                    }
+                }
+                showAlert = true
+                backupRefresh.toggle()
+            }
+
             Section(header: Text("Storage"), footer: Text("Saves are compressed. Older saves shrink the next time they are saved.")) {
                 LabeledContent("Saves on this device", value: ByteCountFormatter.string(fromByteCount: Int64(storageUsed), countStyle: .file))
                 if backupSize > 0 {
