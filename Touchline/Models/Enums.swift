@@ -1293,6 +1293,30 @@ public enum SeasonPhase: String, Codable, CaseIterable, Identifiable, Hashable {
 
 // MARK: - Game Mode
 
+extension GameMode {
+    /// The main menu's row for each mode.
+    public var menuIcon: String {
+        switch self {
+        case .createClub: return "building.columns.fill"
+        case .manageClub: return "person.fill.badge.plus"
+        }
+    }
+
+    public var menuTitle: String {
+        switch self {
+        case .createClub: return "New Owner Career"
+        case .manageClub: return "New Manager Career"
+        }
+    }
+
+    public var menuDetail: String {
+        switch self {
+        case .createClub: return "Run the club as chairman"
+        case .manageClub: return "Pick the team, tactics and transfers"
+        }
+    }
+}
+
 public enum GameMode: String, Codable, CaseIterable, Identifiable, Hashable {
     case createClub
     case manageClub
