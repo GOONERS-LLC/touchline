@@ -208,7 +208,7 @@ struct CalendarAdvanceView: View {
         targetDate = gameState.nextUserFixture?.date ?? currentDate
         seenNews = Set(gameState.news.map { $0.id })
         while !finished && !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(380))
+            try? await Task.sleep(for: .milliseconds(180))
             // Hold the calendar while new mail is open.
             while !pausedMail.isEmpty && !finished && !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(200))
@@ -233,7 +233,7 @@ struct CalendarAdvanceView: View {
             case .matchDay:
                 currentDate = targetDate
                 arrived = true
-                try? await Task.sleep(for: .milliseconds(900))
+                try? await Task.sleep(for: .milliseconds(450))
                 finish(true)
                 return
             case .seasonOver:

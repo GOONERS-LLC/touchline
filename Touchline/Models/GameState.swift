@@ -225,6 +225,13 @@ public final class GameState: Codable {
     var renewalRounds: [UUID: Int] = [:]
     /// Each player's latest counter in renewal talks this session.
     var renewalCounters: [UUID: Int] = [:]
+
+    /// Where each club and player sits in `clubs`, for fast lookups. Never
+    /// saved and never observed. Each entry is checked when used, and the
+    /// whole index is rebuilt when one is wrong, so it can't go stale.
+    @ObservationIgnored private var clubIndexCache: [UUID: Int] = [:]
+    @ObservationIgnored private var playerIndexCache: [UUID: (club: Int, player: Int)] = [:]
+    @ObservationIgnored private var lastIndexRebuild = Date.distantPast
     
     // MARK: - Initializer
     
@@ -587,7 +594,7 @@ public final class GameState: Codable {
     
     public var userClub: Club? {
         guard let id = userClubId else { return nil }
-        return clubs.first { $0.id == id }
+        return club(withId: id)
     }
     
     /// True when the user has a manager profile but no club (started unemployed
@@ -661,10 +668,42 @@ public final class GameState: Codable {
     }
     
     public func club(withId id: UUID) -> Club? {
+        if let i = clubIndexCache[id], i < clubs.count, clubs[i].id == id { return clubs[i] }
+        // Missing or moved: rebuild (at most once a second; otherwise scan).
+        if rebuildIndexesIfDue(), let i = clubIndexCache[id], i < clubs.count, clubs[i].id == id { return clubs[i] }
         return clubs.first { $0.id == id }
+    }
+
+    private func indexedPlayer(_ id: UUID) -> (player: Player, club: Club?)? {
+        guard let at = playerIndexCache[id], at.club < clubs.count,
+              at.player < clubs[at.club].players.count,
+              clubs[at.club].players[at.player].id == id else { return nil }
+        return (clubs[at.club].players[at.player], clubs[at.club])
+    }
+
+    /// Rebuilds both indexes, unless that happened in the last second (a
+    /// player who has left the game would otherwise trigger a rebuild on
+    /// every lookup). Returns whether it rebuilt.
+    @discardableResult
+    private func rebuildIndexesIfDue() -> Bool {
+        let now = Date()
+        guard now.timeIntervalSince(lastIndexRebuild) > 1 else { return false }
+        lastIndexRebuild = now
+        var clubsById: [UUID: Int] = [:]
+        var playersById: [UUID: (club: Int, player: Int)] = [:]
+        clubsById.reserveCapacity(clubs.count)
+        for (ci, club) in clubs.enumerated() {
+            clubsById[club.id] = ci
+            for (pi, player) in club.players.enumerated() { playersById[player.id] = (ci, pi) }
+        }
+        clubIndexCache = clubsById
+        playerIndexCache = playersById
+        return true
     }
     
     public func player(withId id: UUID) -> (player: Player, club: Club?)? {
+        if let found = indexedPlayer(id) { return found }
+        if rebuildIndexesIfDue(), let found = indexedPlayer(id) { return found }
         for club in clubs {
             if let p = club.player(withId: id) {
                 return (p, club)
