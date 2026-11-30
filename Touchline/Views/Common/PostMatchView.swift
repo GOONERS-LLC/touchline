@@ -16,7 +16,7 @@ public struct PostMatchView: View {
 
     /// Full time in three screens: the report, Player of the Match, then the
     /// rest of the round.
-    private enum Step: Hashable { case report, playerOfMatch, results }
+    private enum Step: Hashable { case report, playerOfMatch, press, results }
     @State private var step: Step = .report
     @State private var playedVerdict = false
     @State private var pressResponse: String?
@@ -43,7 +43,10 @@ public struct PostMatchView: View {
                         matchFactsCard(res: res, home: home, away: away)
                         ratingsCard(res: res)
                         statsCard(res: res, home: home, away: away)
-                        pressConferenceCard(fixture: fixture)
+                        // Big matches get the full press room after Player of the Match.
+                        if !gameState.isBigMatch(fixture) {
+                            pressConferenceCard(fixture: fixture)
+                        }
                     case .playerOfMatch:
                         if let potm = potmPlayer(for: res) {
                             playerOfMatchScreen(potm, res: res)
@@ -54,6 +57,9 @@ public struct PostMatchView: View {
                                 .foregroundStyle(.secondary)
                                 .padding(.top, 60)
                         }
+                    case .press:
+                        PressConferenceView(fixture: fixture)
+                            .accessibilityFocused($focusedStep, equals: .press)
                     case .results:
                         Text(fixture.cupRound.map { "\(fixture.competition), \($0)" } ?? "\(fixture.competition), Matchweek \(gameState.leagueRound(of: fixture))")
                             .font(.gfDisplay(20))
@@ -77,19 +83,21 @@ public struct PostMatchView: View {
                     actions
                 } else {
                     Button {
-                        step = step == .report ? .playerOfMatch : .results
+                        step = nextStep
                     } label: {
                         Text("Continue")
                     }
                     .buttonStyle(.gfPrimary)
-                    .accessibilityHint(step == .report ? "Shows the player of the match" : "Shows the other results")
+                    .accessibilityHint(nextStep == .playerOfMatch ? "Shows the player of the match"
+                                       : nextStep == .press ? "Goes to the press conference" : "Shows the other results")
                 }
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
         }
         .stadiumBackground()
-        .navigationTitle(step == .report ? "Full Time" : step == .playerOfMatch ? "Player of the Match" : "Results")
+        .navigationTitle(step == .report ? "Full Time" : step == .playerOfMatch ? "Player of the Match"
+                         : step == .press ? "Press Conference" : "Results")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .task(id: step) { [step] in
@@ -125,6 +133,22 @@ public struct PostMatchView: View {
                 default: SoundManager.shared.play(.draw, enabled: gameState.soundEnabled)
                 }
             }
+        }
+    }
+
+    /// Report, then Player of the Match, then (after a derby, cup tie,
+    /// European night or play-off, while the press still wait) the press
+    /// conference, then the other results.
+    private var nextStep: Step {
+        switch step {
+        case .report: return .playerOfMatch
+        case .playerOfMatch:
+            if let fixture = gameState.activeMatchFixture, gameState.gameMode == .manageClub,
+               gameState.isBigMatch(fixture), gameState.pressQuestion(for: fixture) != nil {
+                return .press
+            }
+            return .results
+        case .press, .results: return .results
         }
     }
 

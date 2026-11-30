@@ -36,10 +36,6 @@ public struct ContentView: View {
         let _ = Currency.update(for: gameState.userClub?.leagueTier.country)
         NavigationStack {
             Group {
-            // A player career has its own home, match and full-time screens.
-            if gameState.gameMode == .playerCareer && PlayerCareerRouter.handles(gameState.currentScreen) {
-                PlayerCareerRouter(screen: gameState.currentScreen)
-            } else {
             switch gameState.currentScreen {
             case .mainMenu:
                 MainMenuView()
@@ -95,7 +91,6 @@ public struct ContentView: View {
                 InternationalHubView()
             case .playerDetail(let playerId):
                 PlayerDetailView(playerId: playerId)
-            }
             }
             }
             .stadiumBackground()
@@ -395,7 +390,6 @@ public struct GameModeCard: View {
         switch mode {
         case .createClub: return "shield.lefthalf.filled"
         case .manageClub: return "person.badge.shield.checkmark.fill"
-        case .playerCareer: return "figure.soccer"
         }
     }
 }
@@ -661,7 +655,7 @@ public struct ManagerCreationView: View {
     private var reputationForMode: Int {
         switch gameState.gameMode {
         case .createClub: return 10
-        case .manageClub, .playerCareer: return 40
+        case .manageClub: return 40
         }
     }
 
@@ -751,8 +745,6 @@ public struct ManagerCreationView: View {
             gameState.currentScreen = .clubCreation
         case .manageClub:
             gameState.currentScreen = .clubSelect
-        case .playerCareer:
-            gameState.currentScreen = .managerCreation
         }
     }
 }

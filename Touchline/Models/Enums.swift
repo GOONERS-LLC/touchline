@@ -1296,7 +1296,6 @@ public enum SeasonPhase: String, Codable, CaseIterable, Identifiable, Hashable {
 public enum GameMode: String, Codable, CaseIterable, Identifiable, Hashable {
     case createClub
     case manageClub
-    case playerCareer
 
     public var id: String { rawValue }
 
@@ -1304,7 +1303,6 @@ public enum GameMode: String, Codable, CaseIterable, Identifiable, Hashable {
         switch self {
         case .createClub: return "Own a New Club"
         case .manageClub: return "Manage Existing Club"
-        case .playerCareer: return "Player Career"
         }
     }
 
@@ -1314,15 +1312,14 @@ public enum GameMode: String, Codable, CaseIterable, Identifiable, Hashable {
             return "Create and own a club: appoint managers, build a staff team and invest in your facilities."
         case .manageClub:
             return "Take charge of an existing English club with real squads and established expectations."
-        case .playerCareer:
-            return "Create a teenage footballer and live his career: earn your place, train, play every match, move clubs and retire a legend."
         }
     }
     
     public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         let raw = try container.decode(String.self)
-        if raw == "unemployed" {
+        // "playerCareer" saves (a mode that was removed) open as manager careers.
+        if raw == "unemployed" || raw == "playerCareer" {
             self = .manageClub
         } else if let mode = GameMode(rawValue: raw) {
             self = mode

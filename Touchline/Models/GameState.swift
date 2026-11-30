@@ -225,11 +225,6 @@ public final class GameState: Codable {
     var renewalRounds: [UUID: Int] = [:]
     /// Each player's latest counter in renewal talks this session.
     var renewalCounters: [UUID: Int] = [:]
-    /// A player career: the user's footballer and everything around him.
-    public var playerCareer: PlayerCareerState? = nil
-    /// Set only while the player's own agreed move goes through; the world's
-    /// clubs can never sell or loan him on their own.
-    var careerMoveApproved = false
     
     // MARK: - Initializer
     
@@ -471,8 +466,6 @@ public final class GameState: Codable {
         celebrationToShow = other.celebrationToShow
         lastFinanceSnapshot = other.lastFinanceSnapshot
         lastInternationalReport = other.lastInternationalReport
-        playerCareer = other.playerCareer
-        careerMoveApproved = false
         renewalRounds = [:]
     }
 
@@ -541,7 +534,6 @@ public final class GameState: Codable {
         snapshot.celebrationToShow = celebrationToShow
         snapshot.lastFinanceSnapshot = lastFinanceSnapshot
         snapshot.lastInternationalReport = lastInternationalReport
-        snapshot.playerCareer = playerCareer
         return snapshot
     }
 
@@ -624,7 +616,7 @@ public final class GameState: Codable {
     
     public var nextUserFixture: Fixture? {
         guard let userClubId = userClubId else { return nil }
-        return season.upcomingFixtures(forClub: userClubId).first
+        return season.nextFixture(forClub: userClubId)
     }
     
     public var recentUserResults: [MatchResult] {
@@ -1073,8 +1065,6 @@ public final class GameState: Codable {
         reviewFanPressureOnManager()
         checkOwnerWeeklyAchievements()
         runOwnerDepthWeek()
-        // A player career's week: training, the manager, offers and call-ups.
-        playerCareerWeekly()
 
         // 5d. Promotion play-offs follow the last league round, as real matches.
         progressLeaguePlayOffs()
@@ -1323,7 +1313,7 @@ public final class GameState: Codable {
     }
 
     public func coachingMultiplier(for clubId: UUID) -> Double {
-        guard clubId == userClubId, gameMode != .playerCareer else { return 1.0 }
+        guard clubId == userClubId else { return 1.0 }
         let rating = gameMode == .createClub ? owner.managerRating : manager.overallCoaching
         return 1.0 + Double(rating - 60) / 1000.0
     }
@@ -2624,11 +2614,6 @@ public final class GameState: Codable {
         let assistantRotates = matchSettings.assistantRotatesTiredPlayers
         if !userManages(homeClub) { homeClub.prepareAIMatchday() } else if assistantRotates && !matchSettings.autoSelectMatchdayLineup { homeClub.rotateTiredStarters() }
         if !userManages(awayClub) { awayClub.prepareAIMatchday() } else if assistantRotates && !matchSettings.autoSelectMatchdayLineup { awayClub.rotateTiredStarters() }
-        // A player career: the manager's trust can win (or cost) a place.
-        if gameMode == .playerCareer {
-            applyCareerSelection(&homeClub)
-            applyCareerSelection(&awayClub)
-        }
         
         // Snapshot pre-match bans. Players who were already suspended when the
         // fixture kicked off have now served one match of that ban.
@@ -2876,8 +2861,7 @@ public final class GameState: Codable {
         }
 
         // The medical report on the manager's players hurt in the match.
-        // (A player career reports only on the player himself.)
-        if gameMode != .playerCareer, let uid = userClubId, fixture.involves(clubId: uid) {
+        if let uid = userClubId, fixture.involves(clubId: uid) {
             let before = homeClub.id == uid ? clubs[homeIdx] : clubs[awayIdx]
             let after = homeClub.id == uid ? homeClub : awayClub
             for player in after.players {
@@ -2930,15 +2914,10 @@ public final class GameState: Codable {
         }
         // A one-off lineup was only for this match.
         if fixture.isPlayed, let uid = userClubId, fixture.involves(clubId: uid) {
-            if gameMode == .playerCareer {
-                // The player's match: his rating, the manager's view of it.
-                playerCareerAfterMatch(fixture)
-            } else {
-                if matchOnlyLineupBackup != nil { restoreUsualLineup() }
-                checkMatchAchievements(fixture)
-                checkClubRecords(fixture)
-                payWinBonusIfDue(fixture)
-            }
+            if matchOnlyLineupBackup != nil { restoreUsualLineup() }
+            checkMatchAchievements(fixture)
+            checkClubRecords(fixture)
+            payWinBonusIfDue(fixture)
         }
         return fixture.isPlayed
     }
@@ -3806,8 +3785,6 @@ public final class GameState: Codable {
     ) -> Bool {
         guard buyerIdx >= 0, buyerIdx < clubs.count else { return false }
         if let sellerIdx = sellerIdx, sellerIdx == buyerIdx { return false }
-        // A player career's footballer only moves when he has agreed to.
-        if isCareerPlayer(player.id) && !careerMoveApproved { return false }
         guard fee >= 0, wage > 0, years > 0 else { return false }
 
         // The player may have moved (or been signed from the free-agent pool) in
@@ -4799,8 +4776,6 @@ public final class GameState: Codable {
 
     public func startNewSeason() {
         SeasonCalendar.internationalBreaks = true
-        // A player career closes his season first (and retires him if it is time).
-        playerCareerBeforeNewSeason()
         // Loanees go home before contracts, retirements and squad sizes are reviewed.
         returnLoanedPlayers()
         // New signings and academy graduates get their secondary positions.
@@ -4939,7 +4914,7 @@ public final class GameState: Codable {
             let managedByUser = clubs[cIdx].isUserClub && gameMode == .manageClub
             let squadLevel = clubs[cIdx].squadAverageOverall
             // (A player career's footballer settles his own contract.)
-            let expired = clubs[cIdx].players.filter { ($0.contract?.yearsRemaining ?? 1) <= 0 && !isCareerPlayer($0.id) }
+            let expired = clubs[cIdx].players.filter { ($0.contract?.yearsRemaining ?? 1) <= 0 }
             for player in expired {
                 // Good veterans get one-year deals, as at real clubs.
                 let valued = (Double(player.overall) >= squadLevel - 4 && player.age <= 31)
@@ -5105,7 +5080,6 @@ public final class GameState: Codable {
             category: .general
         )
         ownerSeasonStartMarket()
-        playerCareerAfterNewSeason()
     }
     
     /// Veterans retire each summer and every club is topped back up to a
@@ -5194,7 +5168,7 @@ public final class GameState: Codable {
         var userGraduates: [String] = []
 
         for cIdx in clubs.indices {
-            let retiring = clubs[cIdx].players.filter { !isCareerPlayer($0.id) && Double.random(in: 0..<1) < $0.retirementChance }
+            let retiring = clubs[cIdx].players.filter { Double.random(in: 0..<1) < $0.retirementChance }
             for player in retiring {
                 // Keep at least a skeleton squad even if many veterans would go.
                 guard clubs[cIdx].players.count > 14 else { break }
@@ -5230,7 +5204,7 @@ public final class GameState: Codable {
                 let maximumSquad = 26
                 if clubs[cIdx].players.count > maximumSquad {
                     let surplus = clubs[cIdx].players.count - maximumSquad
-                    let releaseOrder = clubs[cIdx].players.filter { !isCareerPlayer($0.id) }.sorted { lhs, rhs in
+                    let releaseOrder = clubs[cIdx].players.sorted { lhs, rhs in
                         // Lower score = released first: weak, older players go.
                         let l = lhs.overall - max(0, lhs.age - 30)
                         let r = rhs.overall - max(0, rhs.age - 30)
@@ -6681,7 +6655,6 @@ public final class GameState: Codable {
         case celebrationToShow
         case lastFinanceSnapshot
         case lastInternationalReport
-        case playerCareer
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -6745,7 +6718,6 @@ public final class GameState: Codable {
         try container.encodeIfPresent(celebrationToShow, forKey: .celebrationToShow)
         try container.encodeIfPresent(lastFinanceSnapshot, forKey: .lastFinanceSnapshot)
         try container.encodeIfPresent(lastInternationalReport, forKey: .lastInternationalReport)
-        try container.encodeIfPresent(playerCareer, forKey: .playerCareer)
     }
     
     public required init(from decoder: Decoder) throws {
@@ -6810,8 +6782,6 @@ public final class GameState: Codable {
         self.celebrationToShow = try container.decodeIfPresent(Celebration.self, forKey: .celebrationToShow)
         self.lastFinanceSnapshot = try? container.decodeIfPresent(FinanceLedger.self, forKey: .lastFinanceSnapshot)
         self.lastInternationalReport = try container.decodeIfPresent(InternationalReport.self, forKey: .lastInternationalReport)
-        // Saves from before player careers have none.
-        self.playerCareer = try? container.decodeIfPresent(PlayerCareerState.self, forKey: .playerCareer)
         // Saves written before this flag existed: any save with a user club, or
         // a manager career (possibly between jobs), is a real career.
         // (Re-decoded into locals: reading `self` properties is not allowed until
