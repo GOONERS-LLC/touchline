@@ -20,6 +20,7 @@ public struct PostMatchView: View {
     @State private var step: Step = .report
     @State private var playedVerdict = false
     @State private var pressResponse: String?
+    @State private var shownAt = Date()
     /// The player-of-the-match profile opens over this screen, so closing it
     /// comes straight back here.
     @State private var profilePlayerId: UUID?
@@ -85,6 +86,10 @@ public struct PostMatchView: View {
                     actions
                 } else {
                     Button {
+                        // A tap queued while the match was finishing must not
+                        // skip the report.
+                        guard Date().timeIntervalSince(shownAt) > 0.8 else { return }
+                        shownAt = Date()
                         step = nextStep
                     } label: {
                         Text("Continue")

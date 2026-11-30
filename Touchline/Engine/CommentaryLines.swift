@@ -643,6 +643,7 @@ enum CommentaryLines {
     /// The scorer's celebration.
     static func celebration(scorer: Player, club: Club) -> [String] {
         quiet ? [""] : celebrationBase(scorer: scorer, club: club) + MoreLines.celebration(scorer: scorer, club: club) + EvenMoreLines.celebration(scorer: scorer, club: club)
+            + GoalLinesHuge.celebrations(scorer: scorer, club: club)
     }
 
     static func celebrationBase(scorer: Player, club: Club) -> [String] {

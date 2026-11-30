@@ -318,6 +318,77 @@ extension GameState {
             ])
         }
 
+        // MARK: The numbers.
+        let ours = isHome ? result.homeStats : result.awayStats
+        let theirs = isHome ? result.awayStats : result.homeStats
+        if ours.possession >= 60 && outcome != "W" {
+            add(6, "possession", "\(Int(ours.possession))% of the ball and no win. Is your style too slow?", [
+                ans(0, .praise, "We controlled the game. On another day we win comfortably.", "The players believe in the approach.", [.squadLift]),
+                ans(1, .demand, "Possession means nothing without goals. We need to be braver in the final third.", "The attackers feel the pressure.", [.squadSting, .board(1)]),
+                ans(2, .deflect, "Football isn't decided by possession. We'll keep working.", "The stats people argue about it all week.")
+            ])
+        }
+        if ours.possession <= 40 && outcome == "W" {
+            add(5, "smash", "Only \(Int(ours.possession))% possession, but you won. Was that the plan?", [
+                ans(0, .praise, "Exactly the plan. The players executed it perfectly.", "The squad feel tactically brilliant.", [.squadLift]),
+                ans(1, .demand, "No. We gave the ball away far too cheaply. We rode our luck.", "An honest answer. The midfield take note.", [.squadSting, .board(1)]),
+                ans(2, .deflect, "We'll take the points however they come.", "The pundits debate it on the radio.")
+            ])
+        }
+        if theirs.shots >= 18 {
+            add(5, "shotsAgainst", "\(opp) had \(theirs.shots) shots. Why did your team let them have so many?", [
+                ans(0, .praise, "We defended with our lives. The effort was magnificent.", "The defenders feel their work was noticed.", [.squadLift]),
+                ans(1, .demand, "That's far too many. We'll be working on it all week.", "Training is going to be tough, and the players know it.", [.squadSting, .board(1)]),
+                ans(2, .deflect, "Many of them were from distance. We were comfortable.", "The answer raises a few eyebrows.")
+            ])
+        }
+        if ours.saves >= 6, let keeper = club.players.first(where: { $0.primaryPosition == .GK && result.playerRatings[$0.id] != nil }) {
+            add(6, "keeper", "\(keeper.fullName) made \(ours.saves) saves. Did he keep you in the game?", [
+                ans(0, .praise, "He was unbelievable. One of the best goalkeeping displays I've seen.", "\(keeper.lastName) is delighted. Keepers rarely get the headlines.", [.playerLift(keeper.id)]),
+                ans(1, .demand, "He did his job. The problem is he had to make that many saves.", "The defence know who you are really talking about.", [.squadSting]),
+                ans(2, .deflect, "That's what he's paid for. He's a very good goalkeeper.", "A quiet nod to \(keeper.lastName).")
+            ])
+        }
+        if ours.xG >= theirs.xG + 1.2 && outcome != "W" {
+            add(6, "xg", "The chances were all yours today. Is finishing the problem?", [
+                ans(0, .praise, "We created plenty. Keep doing that and the goals will come.", "The forwards appreciate the patience.", [.squadLift]),
+                ans(1, .demand, "Yes. We have to be more clinical. It cost us today.", "The strikers are stung.", [.squadSting, .board(2)]),
+                ans(2, .deflect, "Some days the ball doesn't go in. That's football.", "A shrug that the fans accept.")
+            ])
+        }
+        let subGoal = ourGoals.first { g in
+            events.contains { $0.type == .substitution && $0.clubId == uid && $0.playerId == g.playerId && $0.minute <= g.minute }
+        }
+        if let sg = subGoal, let sub = name(sg.playerId) {
+            add(7, "supersub", "\(sub.fullName) came off the bench and scored. Has he earned a start?", [
+                ans(0, .praise, "He's given me a real headache. He'll be in contention, for sure.", "\(sub.lastName) is thrilled. The starter in his place is nervous.", [.playerLift(sub.id)]),
+                ans(1, .demand, "One goal doesn't earn a place. He has to do it every day in training.", "\(sub.lastName) wanted more credit than that.", [.playerSting(sub.id)]),
+                ans(2, .deflect, "Everyone in the squad has a role. That was his today.", "The squad like the answer.")
+            ])
+        }
+        if events.contains(where: { $0.type == .varDecision }) {
+            add(5, "var", "VAR played a big part tonight. Are you happy with how it was used?", [
+                ans(0, .praise, "I'll only talk about my players. They handled every decision brilliantly.", "The players appreciate the focus on them.", [.squadLift]),
+                ans(1, .demand, "We can't rely on VAR. We have to make sure decisions don't matter.", "The players take responsibility.", [.squadSting]),
+                ans(2, .deflect, "No comment. I don't want a fine.", "The room laughs. The governing body is not called.")
+            ])
+        }
+        if let next = season.nextFixture(forClub: uid), next.id != fixture.id {
+            let nextOpp = clubName(for: next.homeClubId == uid ? next.awayClubId : next.homeClubId)
+            add(3, "next", "Next up is \(nextOpp) in the \(next.competition). What are you expecting?", [
+                ans(0, .praise, "With this group, I'm confident going into any game.", "The squad carry the confidence into training.", [.squadLift]),
+                ans(1, .demand, "A much better performance than today. Nobody is guaranteed a place.", "The squad know places are up for grabs.", [.squadSting]),
+                ans(2, .deflect, "A tough game. We'll prepare properly as always.", "Standard stuff. The press move on.")
+            ])
+        }
+        if let captain = club.players.first(where: { $0.id == club.tactics.captain }), result.playerRatings[captain.id] != nil {
+            add(3, "captain", "How important was \(captain.fullName)'s leadership tonight?", [
+                ans(0, .praise, "Massive. He's an extension of me on the pitch.", "\(captain.lastName) stands a little taller.", [.playerLift(captain.id)]),
+                ans(1, .demand, "As captain, I expect him to lead even better than that.", "\(captain.lastName) takes the message seriously.", [.playerSting(captain.id)]),
+                ans(2, .deflect, "We have leaders all over the pitch.", "The squad nod in agreement.")
+            ])
+        }
+
         // MARK: The crowd.
         if isHome {
             add(2, "crowd", "The atmosphere at \(club.stadium) was something else tonight. How much did the crowd help?", [
@@ -338,7 +409,7 @@ extension GameState {
         let ordered = questions.map { ($0.priority, UInt64.random(in: 0...UInt64.max, using: &rng), $0.item) }
             .sorted { $0.0 != $1.0 ? $0.0 > $1.0 : $0.1 < $1.1 }
             .map(\.2)
-        return [opener] + ordered.prefix(4)
+        return [opener] + ordered.prefix(5)
     }
 
     /// The reporter asking question `number` (from 1) at this conference.

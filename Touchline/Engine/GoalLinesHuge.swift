@@ -43,6 +43,77 @@ enum GoalLinesHuge {
         ].randomElement()!
     }
 
+    /// More ways to celebrate.
+    static func celebrations(scorer: Player, club: Club) -> [String] {
+        let l = scorer.lastName, c = club.name
+        return ["\(l) sprints to the bench and leaps into the arms of the substitutes.",
+                "\(l) points to the name on the back of his shirt.",
+                "\(l) does a backflip in front of the \(c) supporters!",
+                "\(l) kisses the badge and points to the crowd.",
+                "\(l) stands still, arms folded, as his team-mates mob him.",
+                "\(l) runs to the manager for a hug on the touchline.",
+                "\(l) drops to his knees and looks up to the sky.",
+                "\(l) grabs the corner flag and swings it round his head.",
+                "\(l) and his team-mates break into a choreographed dance by the corner flag.",
+                "\(l) puts a finger to his lips to silence the away fans.",
+                "\(l) dedicates the goal to someone in the crowd, pointing up into the stand.",
+                "\(l) is buried under a pile of \(c) shirts near the touchline.",
+                "\(l) takes off his shirt and gets a yellow card for it. He doesn't care.",
+                "\(l) salutes the \(c) end, which is bouncing.",
+                "\(l) runs straight back to the centre circle with the ball. He wants more.",
+                "\(l) slides on his knees and the \(c) fans spill onto the edge of the pitch."]
+    }
+
+    /// Said after a goal that makes it a thrashing (four or more ahead).
+    static func thrashing(club: Club, opponent: Club, teamGoals: Int, oppGoals: Int) -> String {
+        let c = club.name, o = opponent.name
+        let score = "\(teamGoals)-\(oppGoals)"
+        return ["This is a rout. \(c) lead \(score) and \(o) have no answers.",
+                "\(score)! \(o) are being taken apart.",
+                "It's a humiliation for \(o). \(score), and \(c) are not stopping.",
+                "Some \(o) fans are already heading for the exits at \(score).",
+                "\(c) smell blood. \(score), and they want more.",
+                "The \(o) players can't look at each other. \(score).",
+                "This will be talked about for years. \(c) lead \(score).",
+                "Absolute carnage. \(score), and \(o)'s defence has disappeared.",
+                "The scoreboard operator is busy tonight. \(score) to \(c).",
+                "The \(o) bench sits with heads in hands. \(score).",
+                "Is there any way back for \(o)? At \(score), surely not.",
+                "The \(c) supporters are singing for more. \(score) and counting.",
+                "One-way traffic. \(c) are \(score) up and cruising.",
+                "\(o) have simply collapsed. \(score).",
+                "Records could fall here. \(c) lead \(score)."].randomElement()!
+    }
+
+    /// Lines that fit any open-play goal.
+    static func generic(type: Commentary.GoalType, S: String, A: String, K: String, club: Club, opponent: Club) -> [String] {
+        switch type {
+        case .clinicalPenalty, .curlingFreeKick, .glancingCornerHeader: return []
+        default: break
+        }
+        let c = club.name, o = opponent.name
+        return ["\(S) scores! \(K) is beaten and \(c) celebrate.",
+                "It's in! \(S) finds the net and the \(c) bench is on its feet.",
+                "\(S) makes no mistake. That's a finish full of confidence.",
+                "\(o) were warned, and now they've been punished. \(S) scores.",
+                "\(S) with the finish. \(A) with the work that made it.",
+                "There it is! \(S) gets the goal his play deserved.",
+                "\(K) gets a hand to it, but not enough. \(S) has scored.",
+                "Calm as you like. \(S) picks his spot and \(K) has no chance.",
+                "The \(o) defence are all over the place, and \(S) takes full advantage.",
+                "\(S) was in the right place at the right time. Goal for \(c)!",
+                "You give \(S) a chance like that, and he will bury it.",
+                "\(S) strikes, \(K) dives, the net ripples. \(c) score.",
+                "A goal made on the training ground. \(A) and \(S) combine perfectly.",
+                "\(S) wheels away with his arms out. What a moment for him.",
+                "\(o) appeal for offside, but the flag stays down. \(S) has scored.",
+                "Quick feet, quick thinking, and \(S) has found the corner.",
+                "The ball falls to \(S), and he doesn't need a second invitation.",
+                "\(S) takes it in his stride and finishes beautifully.",
+                "\(K) is left on the floor. \(S) has scored for \(c).",
+                "\(S)! That's his goal, and he'll remember it for a long time."]
+    }
+
     static func lines(type: Commentary.GoalType, S: String, s: String, A: String, a: String, from: String,
                       K: String, club: Club, opponent: Club) -> [String] {
         let c = club.name, o = opponent.name

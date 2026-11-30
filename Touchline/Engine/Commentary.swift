@@ -87,6 +87,9 @@ public struct Commentary {
         if Double.random(in: 0..<1) < 0.6 {
             extras.append(CommentaryLines.celebration(scorer: scorer, club: club).randomElement()!)
         }
+        if teamGoals - oppGoals >= 4 && !CommentaryLines.quiet {
+            extras.append(GoalLinesHuge.thrashing(club: club, opponent: opponent, teamGoals: teamGoals, oppGoals: oppGoals))
+        }
         let extra = extras.isEmpty ? "" : " " + extras.joined(separator: " ")
         return (shortText, "\(body) \(situation)\(extra)\n\n\(crowd)")
     }

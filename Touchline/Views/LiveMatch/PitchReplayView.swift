@@ -241,6 +241,26 @@ public struct LiveMatchView: View {
     }
 
     public var body: some View {
+        liveBody
+            .disabled(finishing)
+            .accessibilityHidden(finishing)
+            .overlay {
+                if finishing {
+                    VStack(spacing: 12) {
+                        ProgressView().controlSize(.large).tint(.white)
+                        Text("Full time. Finishing the round…")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                    }
+                    .padding(26)
+                    .background(RoundedRectangle(cornerRadius: 18).fill(Color.gfNavy))
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isModal)
+                }
+            }
+    }
+
+    private var liveBody: some View {
         VStack(spacing: 14) {
             if let fixture = fixture,
                let home = gameState.club(withId: fixture.homeClubId),
@@ -926,8 +946,12 @@ public struct LiveMatchView: View {
         finishing = true
         stopTicker()
         touchline = nil
-        // Let the button show as pressed first; the work follows on the next pass.
-        DispatchQueue.main.async {
+        UIAccessibility.post(notification: .announcement, argument: "Full time. Finishing the round.")
+        // Let the "finishing" card draw before the rest of the round is
+        // played; before, the screen froze and a second tap landed on the
+        // next screen's Continue, skipping the report.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(120))
             guard gameState.season.fixtures.contains(where: { $0.id == fixture.id }) else { return }
             gameState.simulateFixture(id: fixture.id)
             minute = finalMinute
