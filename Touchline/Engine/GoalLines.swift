@@ -211,8 +211,12 @@ enum GoalLines {
             ]
         }
         let body = (lines + moreLines(type: type, S: S, s: s, A: A, a: a, from: from, K: K, club: club, opponent: opponent)
-                    + GoalLinesExtra.lines(type: type, S: S, s: s, A: A, a: a, from: from, K: K, club: club, opponent: opponent)).randomElement()!
-        return moment(minute: minute) + body
+                    + GoalLinesExtra.lines(type: type, S: S, s: s, A: A, a: a, from: from, K: K, club: club, opponent: opponent)
+                    + GoalLinesHuge.lines(type: type, S: S, s: s, A: A, a: a, from: from, K: K, club: club, opponent: opponent)).randomElement()!
+        let opener = moment(minute: minute)
+        // A build-up line only when there's no minute opener, so the two don't stack.
+        let build = opener.isEmpty ? GoalLinesHuge.buildUp(type: type, club: club, opponent: opponent, A: A) : ""
+        return opener + build + body
     }
 
     /// An opener for goals at telling moments of the match, sometimes.

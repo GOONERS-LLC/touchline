@@ -99,11 +99,12 @@ extension GameState {
     }
 
     /// Puts the back page in the news.
-    public func publishBackPage(for fixture: Fixture, tone: PressTone) {
+    public func publishBackPage(for fixture: Fixture, tone: PressTone, quote: String? = nil) {
         let headline = backPageHeadline(for: fixture, tone: tone)
         guard !headline.isEmpty else { return }
+        let quoted = quote.map { " \"\($0)\"" } ?? ""
         addNews(headline: headline,
-                body: "Tomorrow's back pages lead on the manager's words after \(fixture.competition).",
+                body: "Tomorrow's back pages lead on the manager's words after \(fixture.competition).\(quoted)",
                 category: .general, sender: NewsItem.newsDesk)
     }
 }

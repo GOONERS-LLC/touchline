@@ -124,7 +124,15 @@ struct CalendarSimView: View {
             var seasonsDone = 0
             var stop = "Done."
             var steps = 0
+            // Work in slices of about 45 ms, then let one frame draw. Before,
+            // every single day redrew the whole screen stack (Home included),
+            // which cost more than the simulation itself.
+            var sliceStart = Date()
             while steps < 20_000 {
+                if Date().timeIntervalSince(sliceStart) > 0.045 {
+                    try? await Task.sleep(nanoseconds: 16_000_000)
+                    sliceStart = Date()
+                }
                 if stopRequested { stop = "Stopped."; break }
                 if case .date(let d) = target, gameState.season.currentDate >= d {
                     stop = "Reached \(DashboardView.longDate(d))."
@@ -157,7 +165,9 @@ struct CalendarSimView: View {
                     if case .matches(let n) = target, played >= n { stop = "Done: \(played) \(played == 1 ? "match" : "matches") played."; break }
                 }
                 if stopForMail {
-                    let fresh = gameState.news.filter { !seen.contains($0.id) }
+                    // New mail is inserted at the top, so only the head of the
+                    // list needs checking (it used to scan all 1,400 items daily).
+                    let fresh = Array(gameState.news.prefix(while: { !seen.contains($0.id) }))
                     for item in fresh { seen.insert(item.id) }
                     if let important = fresh.first(where: { gameState.isImportantMail($0) }) {
                         stop = "Stopped for: \(important.headline). Check your inbox."
@@ -165,9 +175,6 @@ struct CalendarSimView: View {
                     }
                 }
                 steps += 1
-                // Let the screen draw and Stop be tapped.
-                await Task.yield()
-                try? await Task.sleep(nanoseconds: 2_000_000)
             }
             try? SaveManager.shared.autoSave(gameState: gameState)
             running = false

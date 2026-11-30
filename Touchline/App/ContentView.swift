@@ -269,10 +269,14 @@ public struct MainMenuView: View {
         }
         .stadiumBackground()
         .disabled(buildingWorld)
+        // VoiceOver could still swipe onto the menu behind the loading card.
+        // Hide it while the world builds so focus stays on the card.
+        .accessibilityHidden(buildingWorld)
         .overlay {
             if buildingWorld {
                 ZStack {
                     Color.black.opacity(0.55).ignoresSafeArea()
+                        .accessibilityHidden(true)
                     VStack(spacing: 14) {
                         ProgressView().controlSize(.large).tint(.white)
                         Text("Building the football world…")
@@ -285,6 +289,11 @@ public struct MainMenuView: View {
                     .padding(28)
                     .background(RoundedRectangle(cornerRadius: 20).fill(Color.gfNavy))
                     .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.updatesFrequently)
+                }
+                .accessibilityAddTraits(.isModal)
+                .onAppear {
+                    UIAccessibility.post(notification: .screenChanged, argument: nil)
                 }
             }
         }
@@ -333,7 +342,6 @@ public struct MainMenuView: View {
         // several seconds).
         guard !buildingWorld else { return }
         buildingWorld = true
-        UIAccessibility.post(notification: .announcement, argument: "Building the football world. This takes a few seconds.")
         Task.detached(priority: .userInitiated) {
             let fresh = GameState.makeFreshWorld()
             await MainActor.run {

@@ -71,9 +71,11 @@ struct TouchlineApp: App {
             ZStack {
                 ContentView()
                     .environment(gameState)
+                    .accessibilityHidden(loading)
                 if loading {
                     LaunchSplash()
                         .transition(.opacity)
+                        .accessibilityAddTraits(.isModal)
                 }
             }
             .task {

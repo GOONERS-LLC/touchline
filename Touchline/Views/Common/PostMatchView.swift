@@ -58,8 +58,10 @@ public struct PostMatchView: View {
                                 .padding(.top, 60)
                         }
                     case .press:
+                        // The press view moves VoiceOver itself. A focus binding on the
+                        // whole container kept pulling focus back after each answer,
+                        // so answers needed two double taps.
                         PressConferenceView(fixture: fixture)
-                            .accessibilityFocused($focusedStep, equals: .press)
                     case .results:
                         Text(fixture.cupRound.map { "\(fixture.competition), \($0)" } ?? "\(fixture.competition), Matchweek \(gameState.leagueRound(of: fixture))")
                             .font(.gfDisplay(20))
@@ -176,21 +178,29 @@ public struct PostMatchView: View {
                 }
             }
             .gfCard()
-        } else if let question = gameState.pressQuestion(for: fixture) {
+        } else if gameState.pressQuestion(for: fixture) != nil,
+                  let item = gameState.pressConferenceQuestions(for: fixture).first {
+            // A quick single question after ordinary matches, with answers
+            // written for this result.
             VStack(alignment: .leading, spacing: 12) {
                 GFSectionHeader(title: "Press Conference", icon: "microphone.fill")
-                Text(question)
+                Text(item.text)
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
-                ForEach(PressTone.allCases) { tone in
+                ForEach(item.answers) { choice in
                     Button {
-                        pressResponse = gameState.answerPressConference(fixtureId: fixture.id, tone: tone)
+                        let reaction = gameState.applyPressAnswer(choice, fixtureId: fixture.id)
+                        pressResponse = "You said: \(choice.says) \(reaction)"
+                        UIAccessibility.post(notification: .announcement, argument: reaction)
                     } label: {
-                        Label(tone.rawValue, systemImage: tone.icon)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label(choice.tone.rawValue, systemImage: choice.tone.icon).font(.caption.weight(.bold))
+                            Text(choice.says).font(.subheadline).multilineTextAlignment(.leading)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(.bordered)
-                    .accessibilityHint("Answer the post-match press conference")
+                    .accessibilityLabel("\(choice.tone.rawValue). \(choice.says)")
                 }
             }
             .gfCard()

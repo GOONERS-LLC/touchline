@@ -844,6 +844,14 @@ public final class GameState: Codable {
     /// no fixture in the current week), playing other clubs' matches as their
     /// dates arrive. The animated calendar calls this repeatedly; the result
     /// is identical to `advanceCalendar()`, just in visible steps.
+    /// "yyyy-MM-dd" in the POSIX locale. Main-thread use only.
+    static let dayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        return f
+    }()
+
     public func advanceCalendarOneDay() -> CalendarStep {
         if isEndOfSeason { return .seasonOver }
         guard let userClubId = userClubId else { return .seasonOver }
@@ -864,9 +872,8 @@ public final class GameState: Codable {
             activeMatchFixtureId = next.id
             return .matchDay
         }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        formatter.locale = Locale(identifier: "en_US_POSIX")
+        // A shared formatter: building one per day cost about a millisecond.
+        let formatter = Self.dayFormatter
         guard let date = formatter.date(from: season.currentDate),
               let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: date) else {
             return advanceCalendar() ? .matchDay : .seasonOver
