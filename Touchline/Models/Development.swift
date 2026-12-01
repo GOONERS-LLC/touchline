@@ -42,17 +42,20 @@ extension GameState {
     func applyMonthlyTraining() {
         var improved: [String] = []
         var declined: [String] = []
-        for c in clubs.indices {
-            let level = clubs[c].trainingFacilityLevel
-            let isUsers = clubs[c].isUserClub
-            for p in clubs[c].players.indices {
-                let change = clubs[c].players[p].applyMonthlyTraining(trainingLevel: level)
+        // A local copy skips change tracking on every player write.
+        var world = clubs
+        for c in world.indices {
+            let level = world[c].trainingFacilityLevel
+            let isUsers = world[c].isUserClub
+            for p in world[c].players.indices {
+                let change = world[c].players[p].applyMonthlyTraining(trainingLevel: level)
                 guard isUsers, change != 0 else { continue }
-                let player = clubs[c].players[p]
+                let player = world[c].players[p]
                 if change > 0 { improved.append("\(player.fullName) (\(player.overall))") }
                 else { declined.append("\(player.fullName) (\(player.overall))") }
             }
         }
+        clubs = world
         guard !improved.isEmpty || !declined.isEmpty else { return }
         var lines: [String] = []
         if !improved.isEmpty { lines.append("Improved: " + improved.joined(separator: ", ") + ".") }

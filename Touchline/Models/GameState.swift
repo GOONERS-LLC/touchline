@@ -1078,24 +1078,27 @@ public final class GameState: Codable {
         // two games in a week genuinely tire a squad.
         let daysToNext = max(1, SeasonCalendar.dayOffset(forSlot: season.currentWeek + 1)
                                  - SeasonCalendar.dayOffset(forSlot: season.currentWeek))
-        for clubIdx in clubs.indices {
-            let medical = clubs[clubIdx].medicalFacilityLevel
-            let physio = clubs[clubIdx].staff.filter { $0.role == .physio }.map { $0.quality }.max() ?? 0
+        // Work on a local copy: every write through the observed `clubs`
+        // property paid for change tracking, once per player per week.
+        var world = clubs
+        for clubIdx in world.indices {
+            let medical = world[clubIdx].medicalFacilityLevel
+            let physio = world[clubIdx].staff.filter { $0.role == .physio }.map { $0.quality }.max() ?? 0
             let rate = InjuryEngine.recoveryRate(medicalLevel: medical, physioQuality: physio)
-            for playerIdx in clubs[clubIdx].players.indices {
-                let wasInjured = clubs[clubIdx].players[playerIdx].injury
-                clubs[clubIdx].players[playerIdx].advanceDays(daysToNext, injuryRecoveryRate: rate)
-                if clubs[clubIdx].isUserClub, let old = wasInjured, clubs[clubIdx].players[playerIdx].injury == nil,
+            for playerIdx in world[clubIdx].players.indices {
+                let wasInjured = world[clubIdx].players[playerIdx].injury
+                world[clubIdx].players[playerIdx].advanceDays(daysToNext, injuryRecoveryRate: rate)
+                if world[clubIdx].isUserClub, let old = wasInjured, world[clubIdx].players[playerIdx].injury == nil,
                    old.totalDays >= 14 {
-                    let player = clubs[clubIdx].players[playerIdx]
+                    let player = world[clubIdx].players[playerIdx]
                     addNews(headline: "\(player.fullName) Back in Training",
                             body: "\(player.fullName) has recovered from his \(old.type.displayName.lowercased()). He is at \(Int(player.matchFitness))% match fitness and will need games to get up to speed; rushing him back raises the risk of breaking down again.",
                             category: .general, sender: "Medical Department")
                 }
-                if let injury = InjuryEngine.trainingInjury(player: clubs[clubIdx].players[playerIdx], medicalLevel: medical, days: daysToNext) {
-                    clubs[clubIdx].players[playerIdx].injury = injury
-                    if clubs[clubIdx].isUserClub {
-                        let player = clubs[clubIdx].players[playerIdx]
+                if let injury = InjuryEngine.trainingInjury(player: world[clubIdx].players[playerIdx], medicalLevel: medical, days: daysToNext) {
+                    world[clubIdx].players[playerIdx].injury = injury
+                    if world[clubIdx].isUserClub {
+                        let player = world[clubIdx].players[playerIdx]
                         addNews(headline: "\(player.fullName) Injured in Training",
                                 body: "\(player.fullName) has a \(injury.type.displayName.lowercased()) and is expected to be out for \(injury.timeOutText).",
                                 category: .general, sender: "Medical Department")
@@ -1103,19 +1106,19 @@ public final class GameState: Codable {
                 }
             }
         }
-        for clubIdx in 0..<clubs.count where !isCupNight {
+        for clubIdx in world.indices where !isCupNight {
             // Weekly financial accounting. Home clubs bank gate receipts scaled
             // by the calibre of the visiting side.
-            let opponentId = homeOpponentByClub[clubs[clubIdx].id]
+            let opponentId = homeOpponentByClub[world[clubIdx].id]
             var gate = 0
             if let opponentId, let opponentReputation = reputationByClub[opponentId] {
-                gate = clubs[clubIdx].finances.matchdayRevenue(opponentReputation: opponentReputation)
+                gate = world[clubIdx].finances.matchdayRevenue(opponentReputation: opponentReputation)
                 // Derbies sell out and command premium prices.
-                if let derby = rivalry(between: clubs[clubIdx].id, and: opponentId) {
+                if let derby = rivalry(between: world[clubIdx].id, and: opponentId) {
                     gate = Int(Double(gate) * (1.0 + 0.15 * Double(derby.intensity)))
                 }
                 // An owner's pricing policy and the fans' mood shape the gate.
-                if gameMode == .createClub && clubs[clubIdx].isUserClub {
+                if gameMode == .createClub && world[clubIdx].isUserClub {
                     let mood = 0.85 + Double(owner.supporterConfidence) * 0.003
                     // Protests empty seats; celebrations fill them.
                     gate = Int(Double(gate) * owner.ticketPricing.revenueMultiplier * mood * ownerGateFactor)
@@ -1124,20 +1127,21 @@ public final class GameState: Codable {
                     }
                 }
             }
-            if clubs[clubIdx].isUserClub {
-                let f = clubs[clubIdx].finances
+            if world[clubIdx].isUserClub {
+                let f = world[clubIdx].finances
                 seasonLedger?.broadcasting += f.weeklyTvShare
                 seasonLedger?.commercial += f.weeklySponsorshipShare
                 seasonLedger?.merchandise += f.weeklyMerchandiseShare
                 seasonLedger?.matchday += opponentId != nil ? (gate > 0 ? gate : f.matchdayIncome) : 0
                 seasonLedger?.wages += f.currentWageBill
             }
-            clubs[clubIdx].finances.processWeeklyCashFlow(
+            world[clubIdx].finances.processWeeklyCashFlow(
                 isHomeMatchThisWeek: opponentId != nil,
                 gateReceipts: gate
             )
         }
-        
+        clubs = world
+
         // Draw the next round of any cup whose current round has finished.
         progressDomesticCups()
         
