@@ -110,6 +110,13 @@ struct CelebrationView: View {
                 Button {
                     gameState.celebrationToShow = nil
                     try? SaveManager.shared.autoSave(gameState: gameState)
+                    // The next win from a long sim, once this cover has closed.
+                    if !gameState.celebrationQueue.isEmpty {
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(600))
+                            gameState.showNextCelebration()
+                        }
+                    }
                 } label: {
                     Text("Continue").font(.headline).frame(maxWidth: .infinity)
                 }

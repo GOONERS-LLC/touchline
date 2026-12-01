@@ -215,6 +215,8 @@ public final class GameState: Codable {
     public var clinchedHonours: [String] = []
     /// A trophy or promotion for the user's club, waiting to be celebrated.
     public var celebrationToShow: Celebration? = nil
+    /// Wins waiting their turn (a multi-season sim can earn several).
+    public var celebrationQueue: [Celebration] = []
     /// The season's accounts at the last monthly finance report, so the
     /// next report can show the month's movements.
     public var lastFinanceSnapshot: FinanceLedger? = nil
@@ -479,6 +481,7 @@ public final class GameState: Codable {
         nationalTactics = other.nationalTactics
         clinchedHonours = other.clinchedHonours
         celebrationToShow = other.celebrationToShow
+        celebrationQueue = other.celebrationQueue
         lastFinanceSnapshot = other.lastFinanceSnapshot
         lastInternationalReport = other.lastInternationalReport
         renewalRounds = [:]
@@ -547,6 +550,7 @@ public final class GameState: Codable {
         snapshot.nationalTactics = nationalTactics
         snapshot.clinchedHonours = clinchedHonours
         snapshot.celebrationToShow = celebrationToShow
+        snapshot.celebrationQueue = celebrationQueue
         snapshot.lastFinanceSnapshot = lastFinanceSnapshot
         snapshot.lastInternationalReport = lastInternationalReport
         return snapshot
@@ -6798,6 +6802,7 @@ public final class GameState: Codable {
         case nationalTactics
         case clinchedHonours
         case celebrationToShow
+        case celebrationQueue
         case lastFinanceSnapshot
         case lastInternationalReport
     }
@@ -6861,6 +6866,7 @@ public final class GameState: Codable {
         try container.encodeIfPresent(nationalTactics, forKey: .nationalTactics)
         try container.encode(clinchedHonours, forKey: .clinchedHonours)
         try container.encodeIfPresent(celebrationToShow, forKey: .celebrationToShow)
+        try container.encode(celebrationQueue, forKey: .celebrationQueue)
         try container.encodeIfPresent(lastFinanceSnapshot, forKey: .lastFinanceSnapshot)
         try container.encodeIfPresent(lastInternationalReport, forKey: .lastInternationalReport)
     }
@@ -6925,6 +6931,7 @@ public final class GameState: Codable {
         self.nationalTactics = try container.decodeIfPresent(Tactics.self, forKey: .nationalTactics)
         self.clinchedHonours = try container.decodeIfPresent([String].self, forKey: .clinchedHonours) ?? []
         self.celebrationToShow = try container.decodeIfPresent(Celebration.self, forKey: .celebrationToShow)
+        self.celebrationQueue = try container.decodeIfPresent([Celebration].self, forKey: .celebrationQueue) ?? []
         self.lastFinanceSnapshot = try? container.decodeIfPresent(FinanceLedger.self, forKey: .lastFinanceSnapshot)
         self.lastInternationalReport = try container.decodeIfPresent(InternationalReport.self, forKey: .lastInternationalReport)
         // Saves written before this flag existed: any save with a user club, or
