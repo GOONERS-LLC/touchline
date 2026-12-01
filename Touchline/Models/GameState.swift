@@ -915,9 +915,70 @@ public final class GameState: Codable {
             }
             return fixture.id
         }
-        for id in dueIds {
-            simulateFixture(id: id)
+        simulateFixtures(ids: dueIds)
+    }
+
+    /// Plays many fixtures at once. Matches between other clubs run through
+    /// the engine in parallel on every CPU core; the user's match, a live
+    /// match, and a club's second match in the same batch run one at a time.
+    func simulateFixtures(ids: [UUID]) {
+        guard !ids.isEmpty else { return }
+        let uid = userClubId
+        var fixtureIndex: [UUID: Int] = [:]
+        for (i, f) in season.fixtures.enumerated() where !f.isPlayed { fixtureIndex[f.id] = i }
+        var clubIndex: [UUID: Int] = [:]
+        for (i, c) in clubs.enumerated() { clubIndex[c.id] = i }
+
+        typealias Prepared = (home: Club, away: Club, homeSuspensions: [UUID: Int], awaySuspensions: [UUID: Int], config: MatchEngine.SimulationConfig)
+        var jobs: [(fixtureId: UUID, homeIdx: Int, awayIdx: Int, prepared: Prepared)] = []
+        var busy = Set<UUID>()
+        var oneAtATime: [UUID] = []
+        for id in ids {
+            guard let fi = fixtureIndex[id] else { continue }
+            let f = season.fixtures[fi]
+            let isUsers = uid.map { f.involves(clubId: $0) } ?? false
+            guard !isUsers, liveMatch?.fixtureId != id,
+                  !busy.contains(f.homeClubId), !busy.contains(f.awayClubId),
+                  let hi = clubIndex[f.homeClubId], let ai = clubIndex[f.awayClubId] else {
+                oneAtATime.append(id)
+                continue
+            }
+            busy.insert(f.homeClubId)
+            busy.insert(f.awayClubId)
+            let prepared: Prepared = prepareMatch(f, homeIdx: hi, awayIdx: ai)
+            jobs.append((fixtureId: id, homeIdx: hi, awayIdx: ai, prepared: prepared))
         }
+
+        if !jobs.isEmpty {
+            // Each job works only on its own copies of two clubs.
+            var outputs = [(home: Club, away: Club, result: MatchResult)?](repeating: nil, count: jobs.count)
+            CommentaryLines.forceQuiet = true
+            defer { CommentaryLines.forceQuiet = false }
+            outputs.withUnsafeMutableBufferPointer { buffer in
+                let out = buffer
+                DispatchQueue.concurrentPerform(iterations: jobs.count) { i in
+                    var home = jobs[i].prepared.home
+                    var away = jobs[i].prepared.away
+                    let result = MatchEngine.simulateFullMatch(home: &home, away: &away, config: jobs[i].prepared.config)
+                    out[i] = (home: home, away: away, result: result)
+                }
+            }
+            for (i, job) in jobs.enumerated() {
+                guard let output = outputs[i],
+                      let fi = season.fixtures.firstIndex(where: { $0.id == job.fixtureId }) else { continue }
+                var fixture = season.fixtures[fi]
+                guard !fixture.isPlayed else { continue }
+                finishPlayedMatch(fixture: &fixture, homeIdx: job.homeIdx, awayIdx: job.awayIdx,
+                                  homeClub: output.home, awayClub: output.away,
+                                  homeSuspensionsBefore: job.prepared.homeSuspensions,
+                                  awaySuspensionsBefore: job.prepared.awaySuspensions,
+                                  result: output.result)
+                if fi < season.fixtures.count, season.fixtures[fi].id == job.fixtureId {
+                    season.fixtures[fi] = fixture
+                }
+            }
+        }
+        for id in oneAtATime { simulateFixture(id: id) }
     }
 
     /// Simulates every remaining unplayed fixture in the current matchweek, then
@@ -987,6 +1048,7 @@ public final class GameState: Codable {
     public func advanceWeek() {
         // 1. Simulate all unplayed fixtures of the current matchweek
         let thisWeek = season.fixtures(forWeek: season.currentWeek)
+        simulateFixtures(ids: thisWeek.filter { !$0.isPlayed }.map(\.id))
         for fixture in thisWeek where !fixture.isPlayed {
             simulateFixture(id: fixture.id)
         }
@@ -994,7 +1056,7 @@ public final class GameState: Codable {
         // tie added late) is played now. Left unplayed it stayed "next" for
         // ever and the same match kept coming back.
         let staleIds = season.fixtures.filter { !$0.isPlayed && $0.matchWeek < season.currentWeek }.map { $0.id }
-        for id in staleIds { simulateFixture(id: id) }
+        simulateFixtures(ids: staleIds)
 
         // Index this week's home fixtures and club reputations once, rather than
         // rescanning every fixture and club for every club in the world.
@@ -2891,7 +2953,20 @@ public final class GameState: Codable {
                 if prepared.config.userClubId == awayClub.id { awayClub.tactics = clubs[awayIdx].tactics }
             }
         }
-        
+        finishPlayedMatch(fixture: &fixture, homeIdx: homeIdx, awayIdx: awayIdx,
+                          homeClub: homeClub, awayClub: awayClub,
+                          homeSuspensionsBefore: homeSuspensionsBefore,
+                          awaySuspensionsBefore: awaySuspensionsBefore, result: result)
+    }
+
+    /// Writes a played match back into the world: bans served, results
+    /// archived, injuries reported, clubs and fixture updated.
+    func finishPlayedMatch(fixture: inout Fixture, homeIdx: Int, awayIdx: Int,
+                           homeClub: Club, awayClub: Club,
+                           homeSuspensionsBefore: [UUID: Int], awaySuspensionsBefore: [UUID: Int],
+                           result: MatchResult) {
+        var homeClub = homeClub
+        var awayClub = awayClub
         for pIdx in homeClub.players.indices {
             let id = homeClub.players[pIdx].id
             if let before = homeSuspensionsBefore[id] {

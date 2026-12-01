@@ -656,7 +656,14 @@ extension CommentaryLines {
     /// clubs): the pools then hand back an empty line instead of building
     /// dozens of sentences to pick one. That text was thrown away within a
     /// week anyway, and building it slowed every simulated round.
-    static var quiet = false
+    static var quiet: Bool {
+        get { forceQuiet || quietForMatch }
+        set { quietForMatch = newValue }
+    }
+    static var quietForMatch = false
+    /// On while a batch of other clubs' matches runs on several threads at
+    /// once, so one match ending never switches text back on for the others.
+    static var forceQuiet = false
 
     static func shootoutScored(taker: Player, keeper: String) -> [String] { MoreLines.shootoutScored(taker: taker, keeper: keeper) }
     static func shootoutSaved(taker: Player, keeper: Player) -> [String] { MoreLines.shootoutSaved(taker: taker, keeper: keeper) }
