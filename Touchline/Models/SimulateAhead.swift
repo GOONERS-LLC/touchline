@@ -48,16 +48,8 @@ extension GameState {
         if isEndOfSeason { return nil }
         // A user match dated today, or one left behind on an earlier date
         // (that used to stall the sim on "match day" forever).
-        var userFixture = todaysUserFixture
-        if userFixture != nil {
-            _ = selectTodaysUserFixture()
-        } else if let due = nextUserFixture, !due.isPlayed, due.date < season.currentDate {
-            season.currentWeek = due.matchWeek
-            activeMatchFixtureId = due.id
-            liveMatch = nil
-            userFixture = due
-        }
-        if let fixture = userFixture {
+        healOverdueUserFixture()
+        if let fixture = todaysUserFixture, selectTodaysUserFixture() {
             applyTeamTalkIfNeeded()
             guard simulateFixture(id: fixture.id) else { return nil }
             finishMatchweekAfterUserMatch()

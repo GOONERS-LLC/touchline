@@ -784,9 +784,20 @@ public final class GameState: Codable {
     /// arrives, but the user's own match is left unplayed so they can manage and play it.
     /// Returns `true` when it reaches the user's match day (caller should show Match Day).
     @discardableResult
+    /// Moves the user's next match to today when its date has already gone
+    /// by (after a sim or a week jump). Otherwise Home said "match day" but
+    /// had no match dated today to play, and Continue did nothing.
+    func healOverdueUserFixture() {
+        guard let uid = userClubId, let next = season.nextFixture(forClub: uid),
+              !next.isPlayed, next.date < season.currentDate,
+              let idx = season.fixtures.firstIndex(where: { $0.id == next.id }) else { return }
+        season.fixtures[idx].date = season.currentDate
+    }
+
     public func advanceCalendar() -> Bool {
         if isEndOfSeason { return false }
         guard let userClubId = userClubId else { return false }
+        healOverdueUserFixture()
         scheduleUserEuropeanTies()
         // Run full weekly upkeep (finances, recovery, transfers, Europe) for any
         // matchweek in which the user's club does not play — a bye week in an
@@ -860,6 +871,7 @@ public final class GameState: Codable {
     public func advanceCalendarOneDay() -> CalendarStep {
         if isEndOfSeason { return .seasonOver }
         guard let userClubId = userClubId else { return .seasonOver }
+        healOverdueUserFixture()
         scheduleUserEuropeanTies()
         guard let next = season.nextFixture(forClub: userClubId) else {
             // Campaign finished for the user: run the rest of the world weekly.
