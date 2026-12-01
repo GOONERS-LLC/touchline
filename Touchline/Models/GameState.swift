@@ -217,6 +217,9 @@ public final class GameState: Codable {
     public var celebrationToShow: Celebration? = nil
     /// Wins waiting their turn (a multi-season sim can earn several).
     public var celebrationQueue: [Celebration] = []
+    /// The manager's chosen eleven, slot by slot. Injured or banned players
+    /// are covered for, then go back in once they are available.
+    public var preferredLineup: [UUID] = []
     /// The season's accounts at the last monthly finance report, so the
     /// next report can show the month's movements.
     public var lastFinanceSnapshot: FinanceLedger? = nil
@@ -482,6 +485,7 @@ public final class GameState: Codable {
         clinchedHonours = other.clinchedHonours
         celebrationToShow = other.celebrationToShow
         celebrationQueue = other.celebrationQueue
+        preferredLineup = other.preferredLineup
         lastFinanceSnapshot = other.lastFinanceSnapshot
         lastInternationalReport = other.lastInternationalReport
         renewalRounds = [:]
@@ -551,6 +555,7 @@ public final class GameState: Codable {
         snapshot.clinchedHonours = clinchedHonours
         snapshot.celebrationToShow = celebrationToShow
         snapshot.celebrationQueue = celebrationQueue
+        snapshot.preferredLineup = preferredLineup
         snapshot.lastFinanceSnapshot = lastFinanceSnapshot
         snapshot.lastInternationalReport = lastInternationalReport
         return snapshot
@@ -1148,6 +1153,8 @@ public final class GameState: Codable {
             )
         }
         clubs = world
+        // Players from the manager's chosen eleven who are fit again go back in.
+        restorePreferredLineup()
 
         // Draw the next round of any cup whose current round has finished.
         progressDomesticCups()
@@ -4919,6 +4926,7 @@ public final class GameState: Codable {
         club.tactics.substitutes[benchIdx] = starterId
 
         clubs[idx] = club
+        rememberPreferredLineup()
     }
 
     // MARK: - Season Transition
@@ -6803,6 +6811,7 @@ public final class GameState: Codable {
         case clinchedHonours
         case celebrationToShow
         case celebrationQueue
+        case preferredLineup
         case lastFinanceSnapshot
         case lastInternationalReport
     }
@@ -6867,6 +6876,7 @@ public final class GameState: Codable {
         try container.encode(clinchedHonours, forKey: .clinchedHonours)
         try container.encodeIfPresent(celebrationToShow, forKey: .celebrationToShow)
         try container.encode(celebrationQueue, forKey: .celebrationQueue)
+        try container.encode(preferredLineup, forKey: .preferredLineup)
         try container.encodeIfPresent(lastFinanceSnapshot, forKey: .lastFinanceSnapshot)
         try container.encodeIfPresent(lastInternationalReport, forKey: .lastInternationalReport)
     }
@@ -6932,6 +6942,7 @@ public final class GameState: Codable {
         self.clinchedHonours = try container.decodeIfPresent([String].self, forKey: .clinchedHonours) ?? []
         self.celebrationToShow = try container.decodeIfPresent(Celebration.self, forKey: .celebrationToShow)
         self.celebrationQueue = try container.decodeIfPresent([Celebration].self, forKey: .celebrationQueue) ?? []
+        self.preferredLineup = try container.decodeIfPresent([UUID].self, forKey: .preferredLineup) ?? []
         self.lastFinanceSnapshot = try? container.decodeIfPresent(FinanceLedger.self, forKey: .lastFinanceSnapshot)
         self.lastInternationalReport = try container.decodeIfPresent(InternationalReport.self, forKey: .lastInternationalReport)
         // Saves written before this flag existed: any save with a user club, or
