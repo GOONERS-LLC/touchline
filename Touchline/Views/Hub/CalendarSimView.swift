@@ -16,6 +16,7 @@ struct CalendarSimView: View {
 
     @State private var running = false
     @State private var stopFlag: SimStopFlag?
+    @State private var simDate: String?
     @State private var ticker: [String] = []
     @State private var status: String?
     // Off by default: a sim runs straight through unless you ask it to stop.
@@ -42,7 +43,8 @@ struct CalendarSimView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(DashboardView.longDate(gameState.season.currentDate))
+                    // While simulating, the date the background copy has reached.
+                    Text(DashboardView.longDate(running ? (simDate ?? gameState.season.currentDate) : gameState.season.currentDate))
                         .font(.title3.weight(.bold))
                     if running {
                         Text("Simulating…").font(.subheadline).foregroundStyle(.secondary)
@@ -120,6 +122,7 @@ struct CalendarSimView: View {
         running = true
         status = nil
         ticker = []
+        simDate = nil
         gameState.isSimulatingAhead = true
         let work = gameState.makeSnapshot()
         work.savesDisabled = true
@@ -128,7 +131,8 @@ struct CalendarSimView: View {
         let mail = stopForMail, deadline = stopOnDeadline
         Task {
             let outcome = await Task.detached(priority: .userInitiated) {
-                CalendarSimView.simulate(work, target: target, stopForMail: mail, stopOnDeadline: deadline, flag: flag) { line in
+                CalendarSimView.simulate(work, target: target, stopForMail: mail, stopOnDeadline: deadline, flag: flag,
+                                         progress: { date in Task { @MainActor in simDate = date } }) { line in
                     Task { @MainActor in
                         ticker.insert(line, at: 0)
                         if ticker.count > 60 { ticker.removeLast(ticker.count - 60) }
@@ -160,13 +164,23 @@ struct CalendarSimView: View {
     /// The simulation loop. Runs off the main thread on a private copy.
     nonisolated static func simulate(_ game: GameState, target: GameState.SimTarget, stopForMail: Bool,
                                      stopOnDeadline: Bool, flag: SimStopFlag,
+                                     progress: @escaping (String) -> Void,
                                      report: @escaping (String) -> Void) -> (stop: SimEnd, played: Int) {
         var seen = Set(game.news.map(\.id))
+        var lastDate = ""
+        var lastSent = Date.distantPast
         var played = 0
         var seasonsDone = 0
         var steps = 0
         while steps < 20_000 {
             if flag.isSet { return (.stopped, played) }
+            // The date for the header, at most four times a second.
+            let today = game.season.currentDate
+            if today != lastDate, Date().timeIntervalSince(lastSent) > 0.25 {
+                lastDate = today
+                lastSent = Date()
+                progress(today)
+            }
             if case .date(let d) = target, game.season.currentDate >= d { return (.reachedDate(d), played) }
             if game.isEndOfSeason {
                 if case .seasons(let n) = target, seasonsDone + 1 < n {
