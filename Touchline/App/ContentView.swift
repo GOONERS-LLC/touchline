@@ -95,6 +95,26 @@ public struct ContentView: View {
             }
             .stadiumBackground()
         }
+        // A heavy step is running on a background copy: the screen keeps
+        // drawing, VoiceOver stays on this card, and taps wait.
+        .disabled(gameState.workingLabel != nil)
+        .accessibilityHidden(gameState.workingLabel != nil)
+        .overlay {
+            if let label = gameState.workingLabel {
+                ZStack {
+                    Color.black.opacity(0.35).ignoresSafeArea().accessibilityHidden(true)
+                    HStack(spacing: 12) {
+                        ProgressView().tint(.white)
+                        Text(label).font(.headline).foregroundStyle(.white)
+                    }
+                    .padding(.horizontal, 22).padding(.vertical, 16)
+                    .background(Capsule().fill(Color.gfNavy))
+                    .accessibilityElement(children: .combine)
+                }
+                .accessibilityAddTraits(.isModal)
+                .transition(.opacity)
+            }
+        }
         // Awards nights (the Ballon d'Or in October, the Team of the Year in
         // January) take over the screen when they are held.
         // Held for the Home screen, never in the middle of a match or another screen.
@@ -2935,10 +2955,17 @@ public struct MatchDayView: View {
             Button {
                 // The team talk must be applied before kick-off, exactly as in
                 // live commentary.
-                gameState.applyTeamTalkIfNeeded()
-                if gameState.simulateFixture(id: fixture.id) {
-                    gameState.finishMatchweekAfterUserMatch()
-                    gameState.currentScreen = .postMatch
+                let id = fixture.id
+                Task {
+                    var played = false
+                    await gameState.performInBackground("Simulating the match…") { game in
+                        game.applyTeamTalkIfNeeded()
+                        if game.simulateFixture(id: id) {
+                            game.finishMatchweekAfterUserMatch()
+                            played = true
+                        }
+                    }
+                    if played { gameState.currentScreen = .postMatch }
                 }
             } label: {
                 Text("Simulate Match")

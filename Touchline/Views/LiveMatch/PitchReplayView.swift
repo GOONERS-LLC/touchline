@@ -950,12 +950,16 @@ public struct LiveMatchView: View {
         // Let the "finishing" card draw before the rest of the round is
         // played; before, the screen froze and a second tap landed on the
         // next screen's Continue, skipping the report.
+        // The rest of the match and the round play on a background copy, so
+        // the screen never freezes.
+        let id = fixture.id
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(120))
-            guard gameState.season.fixtures.contains(where: { $0.id == fixture.id }) else { return }
-            gameState.simulateFixture(id: fixture.id)
+            guard gameState.season.fixtures.contains(where: { $0.id == id }) else { return }
+            await gameState.performInBackground("Full time. Finishing the round…") { game in
+                game.simulateFixture(id: id)
+                game.finishMatchweekAfterUserMatch()
+            }
             minute = finalMinute
-            gameState.finishMatchweekAfterUserMatch()
             gameState.currentScreen = .postMatch
         }
     }

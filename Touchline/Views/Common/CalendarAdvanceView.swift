@@ -247,9 +247,16 @@ struct CalendarAdvanceView: View {
         guard !finished else { return }
         if arrived { finish(true); return }
         finished = true
-        // Skipping still stops on transfer deadline day.
-        let reached = gameState.gameMode == .manageClub ? gameState.advanceToMatchOrDeadline() : gameState.advanceCalendar()
-        onFinish(reached)
+        // Skipping still stops on transfer deadline day. Runs on a
+        // background copy so the screen never freezes.
+        let manages = gameState.gameMode == .manageClub
+        Task {
+            var reached = false
+            await gameState.performInBackground("Moving to the next match…") { game in
+                reached = manages ? game.advanceToMatchOrDeadline() : game.advanceCalendar()
+            }
+            onFinish(reached)
+        }
     }
 
     private func finish(_ reachedMatch: Bool) {

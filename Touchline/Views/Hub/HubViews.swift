@@ -415,12 +415,17 @@ public struct DashboardView: View {
             showingCalendar = true
         } else if gameState.gameMode == .manageClub {
             // Stops on match day (the button then offers the match) or on
-            // transfer deadline day.
-            gameState.advanceToMatchOrDeadline()
-            try? SaveManager.shared.autoSave(gameState: gameState)
-            if gameState.deadlineDayDue { showingDeadline = true }
+            // transfer deadline day. Played on a background copy.
+            Task {
+                await gameState.performInBackground("Moving to the next match…") { $0.advanceToMatchOrDeadline() }
+                if gameState.deadlineDayDue { showingDeadline = true }
+                UIAccessibility.post(notification: .screenChanged, argument: nil)
+            }
         } else {
-            gameState.continueToMatchDay()
+            Task {
+                await gameState.performInBackground("Moving to the next match…") { $0.continueToMatchDay() }
+                UIAccessibility.post(notification: .screenChanged, argument: nil)
+            }
         }
     }
 

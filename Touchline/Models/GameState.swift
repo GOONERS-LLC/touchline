@@ -232,6 +232,9 @@ public final class GameState: Codable {
     /// The Calendar is simulating ahead: cutscenes wait until it stops.
     /// Not saved.
     public var isSimulatingAhead = false
+    /// Set while a heavy step runs on a background copy; the root view
+    /// shows it on a card that blocks taps. Not saved.
+    public var workingLabel: String?
     /// A background working copy (the Calendar sim) must never write saves.
     @ObservationIgnored public var savesDisabled = false
     @ObservationIgnored private var clubIndexCache: [UUID: Int] = [:]

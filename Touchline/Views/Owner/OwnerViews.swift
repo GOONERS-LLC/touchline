@@ -175,7 +175,10 @@ public struct OwnerCareerTabView: View {
             gameState.checkWinBonusRequest()
             showingCalendar = true
         } else {
-            gameState.continueToMatchDay()
+            Task {
+                await gameState.performInBackground("Moving to the next match…") { $0.continueToMatchDay() }
+                UIAccessibility.post(notification: .screenChanged, argument: nil)
+            }
         }
     }
 }
