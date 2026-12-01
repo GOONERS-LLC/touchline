@@ -229,6 +229,11 @@ public final class GameState: Codable {
     /// Where each club and player sits in `clubs`, for fast lookups. Never
     /// saved and never observed. Each entry is checked when used, and the
     /// whole index is rebuilt when one is wrong, so it can't go stale.
+    /// The Calendar is simulating ahead: cutscenes wait until it stops.
+    /// Not saved.
+    public var isSimulatingAhead = false
+    /// A background working copy (the Calendar sim) must never write saves.
+    @ObservationIgnored public var savesDisabled = false
     @ObservationIgnored private var clubIndexCache: [UUID: Int] = [:]
     @ObservationIgnored private var playerIndexCache: [UUID: (club: Int, player: Int)] = [:]
     @ObservationIgnored private var lastIndexRebuild = Date.distantPast
@@ -844,7 +849,7 @@ public final class GameState: Codable {
     /// no fixture in the current week), playing other clubs' matches as their
     /// dates arrive. The animated calendar calls this repeatedly; the result
     /// is identical to `advanceCalendar()`, just in visible steps.
-    /// "yyyy-MM-dd" in the POSIX locale. Main-thread use only.
+    /// "yyyy-MM-dd" in the POSIX locale.
     static let dayFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"

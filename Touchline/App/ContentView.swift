@@ -99,7 +99,8 @@ public struct ContentView: View {
         // January) take over the screen when they are held.
         // Held for the Home screen, never in the middle of a match or another screen.
         .fullScreenCover(item: Binding(get: {
-            if case .dashboard = gameState.currentScreen { return gameState.ceremonyToShow }
+            // Held back while the Calendar simulates, so a sim is never interrupted.
+            if case .dashboard = gameState.currentScreen, !gameState.isSimulatingAhead { return gameState.ceremonyToShow }
             return nil
         }, set: { gameState.ceremonyToShow = $0 })) { ceremony in
             AwardCeremonyView(ceremony: ceremony)
@@ -111,7 +112,8 @@ public struct ContentView: View {
         // Titles, promotions and trophies get their cutscene on the Home
         // screen (after any awards night).
         .fullScreenCover(item: Binding(get: {
-            if case .dashboard = gameState.currentScreen, gameState.ceremonyToShow == nil { return gameState.celebrationToShow }
+            if case .dashboard = gameState.currentScreen, gameState.ceremonyToShow == nil,
+               !gameState.isSimulatingAhead { return gameState.celebrationToShow }
             return nil
         }, set: { gameState.celebrationToShow = $0 })) { celebration in
             CelebrationView(celebration: celebration)

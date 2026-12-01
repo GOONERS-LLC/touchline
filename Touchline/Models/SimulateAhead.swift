@@ -46,7 +46,18 @@ extension GameState {
     /// the ticker when a match was played.
     func simulateAheadStep() -> String? {
         if isEndOfSeason { return nil }
-        if let fixture = todaysUserFixture, selectTodaysUserFixture() {
+        // A user match dated today, or one left behind on an earlier date
+        // (that used to stall the sim on "match day" forever).
+        var userFixture = todaysUserFixture
+        if userFixture != nil {
+            _ = selectTodaysUserFixture()
+        } else if let due = nextUserFixture, !due.isPlayed, due.date < season.currentDate {
+            season.currentWeek = due.matchWeek
+            activeMatchFixtureId = due.id
+            liveMatch = nil
+            userFixture = due
+        }
+        if let fixture = userFixture {
             applyTeamTalkIfNeeded()
             guard simulateFixture(id: fixture.id) else { return nil }
             finishMatchweekAfterUserMatch()

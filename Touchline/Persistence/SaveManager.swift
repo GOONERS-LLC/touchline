@@ -250,7 +250,7 @@ public final class SaveManager {
     /// and written in the background. Use `autoSaveNow` when the write must
     /// finish before returning, e.g. when the app is being backgrounded.
     public func autoSave(gameState: GameState) throws {
-        guard gameState.hasStartedCareer else { return }
+        guard gameState.hasStartedCareer, !gameState.savesDisabled else { return }
         // At most one snapshot every 20 seconds. A snapshot shares the world's
         // storage with the live game while it is written, so the next change
         // to clubs or fixtures copied them all on the main thread: autosaving
@@ -320,7 +320,7 @@ public final class SaveManager {
     /// Synchronous autosave of the current state. Any older pending background
     /// save is discarded so it cannot overwrite this one afterwards.
     public func autoSaveNow(gameState: GameState) throws {
-        guard gameState.hasStartedCareer else { return }
+        guard gameState.hasStartedCareer, !gameState.savesDisabled else { return }
         let snapshot = gameState.makeSnapshot()
         pendingLock.lock()
         pendingAutoSave = nil
