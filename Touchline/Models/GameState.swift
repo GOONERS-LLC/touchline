@@ -3459,6 +3459,18 @@ public final class GameState: Codable {
     }
 
     /// Resolves a single live offer based on its current status.
+    /// Deadline day: clubs answer the manager's own bids within the hour
+    /// instead of next week, so signings can still be made before 11pm.
+    func answerUserBidsNow() {
+        guard let uid = userClubId else { return }
+        for idx in pendingTransferOffers.indices
+            where pendingTransferOffers[idx].isLive && !pendingTransferOffers[idx].isIncoming
+                && pendingTransferOffers[idx].status == .pending {
+            pendingTransferOffers[idx].weeksUntilResponse = 0
+            resolveOffer(at: idx, userClubId: uid)
+        }
+    }
+
     private func resolveOffer(at idx: Int, userClubId: UUID) {
         var offer = pendingTransferOffers[idx]
         guard let (player, _) = player(withId: offer.playerId) else {
@@ -5764,6 +5776,37 @@ public final class GameState: Codable {
             uel += europa
             uecl += take(allocation.conferenceLeague).filter { !europa.contains($0) }
         }
+
+        // League cup winners (the EFL Cup and its equivalents) earn a
+        // Conference League place, whatever division they play in.
+        var placed = Set(ucl + uel + uecl)
+        for cup in domesticCups where cup.kind == .league && cup.country.competesInEurope {
+            guard let winner = cup.championClubId, !placed.contains(winner) else { continue }
+            uecl.append(winner)
+            placed.insert(winner)
+        }
+        // European winners move up, as in real life: the Champions League and
+        // Europa League winners play in the Champions League, the Conference
+        // League winner in the Europa League.
+        func promote(_ id: UUID, to level: Int) {
+            let current = ucl.contains(id) ? 0 : uel.contains(id) ? 1 : uecl.contains(id) ? 2 : 3
+            guard level < current else { return }
+            ucl.removeAll { $0 == id }
+            uel.removeAll { $0 == id }
+            uecl.removeAll { $0 == id }
+            switch level {
+            case 0: ucl.append(id)
+            case 1: uel.append(id)
+            default: uecl.append(id)
+            }
+        }
+        func champion(_ c: EuropeanCompetition) -> UUID? {
+            europeanCompetitions.first { $0.competition == c }?.championClubId
+        }
+        if let winner = champion(.championsLeague) { promote(winner, to: 0) }
+        if let winner = champion(.europaLeague) { promote(winner, to: 0) }
+        if let winner = champion(.conferenceLeague) { promote(winner, to: 1) }
+
         europeanQualifiers = [
             EuropeanCompetition.championsLeague.rawValue: ucl,
             EuropeanCompetition.europaLeague.rawValue: uel,
@@ -5780,7 +5823,7 @@ public final class GameState: Codable {
                 lastSeasonReview?.europe = qualified
                 addNews(
                     headline: "We're in the \(qualified)!",
-                    body: "Our finishing position has earned a place in next season's \(qualified). European nights are coming.",
+                    body: "Our season has earned a place in next season's \(qualified), through the league, a cup or a European trophy. European nights are coming.",
                     category: .award,
                     sender: "The Board"
                 )

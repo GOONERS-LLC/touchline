@@ -11,30 +11,32 @@ import Foundation
 
 enum GoalLinesHuge {
 
-    /// How the move started. Used for open-play goals, some of the time.
+    /// How the move started, for open-play finishes whose own line does not
+    /// already say where the ball came from. Set pieces, counters, solo
+    /// runs, presses and passing moves describe their own start, so they
+    /// never get an opener (a "short corner" before a counter-attack made
+    /// no sense). Every opener here is open play.
     static func buildUp(type: Commentary.GoalType, club: Club, opponent: Club, A: String) -> String {
         switch type {
-        case .clinicalPenalty, .curlingFreeKick: return ""
-        default: break
+        case .tapIn, .longRangeScreamer, .thunderousVolley, .deflectedStrike, .sideFootCurler,
+             .oneOnOneFinish, .cutback, .nearPostFinish, .firstTimeFinish, .goalmouthScramble,
+             .driveIntoBox, .reboundAfterSpill, .toweringHeader:
+            break
+        default:
+            return ""
         }
         guard Double.random(in: 0..<1) < 0.4 else { return "" }
         let c = club.name, o = opponent.name
         return [
-            "It starts with a long throw that \(o) never properly clear. ",
             "\(c) win it back high up the pitch. ",
             "The keeper rolls it out and \(c) play through the lines. ",
             "\(o) give the ball away cheaply in midfield. ",
             "A switch of play from left to right opens everything up. ",
             "\(A) wins a header in midfield and \(c) are away. ",
-            "A short corner catches \(o) napping. ",
             "\(c) work it patiently across the back four, then go long. ",
             "A loose touch from one \(o) defender and \(c) pounce. ",
-            "\(c) win a throw-in deep in \(o)'s half. ",
             "A clearance is headed straight back into the danger area. ",
             "\(A) drops deep to collect and turns in one movement. ",
-            "\(c) break from their own box after defending a set piece. ",
-            "A quick free kick is taken before \(o) are set. ",
-            "\(o) try to play out from the back and get it badly wrong. ",
             "\(c) recycle possession on the edge of the box. ",
             "A second ball drops kindly for \(c) after an aerial duel. ",
             "\(A) spots a run and plays it first time over the top. ",

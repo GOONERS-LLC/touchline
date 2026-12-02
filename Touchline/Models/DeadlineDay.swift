@@ -78,6 +78,12 @@ extension GameState {
         if offersAfter > offersBefore {
             ticker.append("\(clock) A late bid has come in for one of your players. Check your inbox!")
         }
+        // Your own bids get an answer within the hour.
+        let mine = pendingTransferOffers.filter { $0.isLive && !$0.isIncoming && $0.status == .pending }.count
+        if mine > 0 {
+            answerUserBidsNow()
+            ticker.append("\(clock) The selling club has answered your bid. Check your inbox!")
+        }
         if gameMode == .createClub {
             ticker += ownerDeadlineHour(hour)
         }

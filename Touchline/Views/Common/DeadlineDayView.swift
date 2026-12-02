@@ -39,7 +39,7 @@ struct DeadlineDayView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
 
-                Text("Clubs pay over the odds for late deals, and bids for your players can land at any hour. Answer them in your inbox.")
+                Text("Clubs pay over the odds for late deals, and bids for your players can land at any hour. Make your own signings too: clubs answer your bids within the hour today.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -91,6 +91,19 @@ struct DeadlineDayView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .gfCard()
                     }
+                }
+
+                if gameState.gameMode == .manageClub && !done {
+                    // Do your own business before 11pm; clubs answer within the hour.
+                    NavigationLink {
+                        TransferHubView()
+                            .navigationTitle("Transfers")
+                    } label: {
+                        Text("Make a Signing")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.gfSolid)
+                    .accessibilityHint("Opens the transfer market. Clubs answer your bids within the hour today.")
                 }
 
                 ScrollView {
