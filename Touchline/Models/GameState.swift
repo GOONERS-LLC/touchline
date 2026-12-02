@@ -909,6 +909,7 @@ public final class GameState: Codable {
         }
         season.currentDate = formatter.string(from: tomorrow)
         simulateDueWeeks(excludingUserMatch: true)
+        settlePendingPreseasonCups()
         return .advanced(season.currentDate)
     }
 
@@ -2216,6 +2217,30 @@ public final class GameState: Codable {
             lhs.country.index != rhs.country.index ? lhs.country.index < rhs.country.index
                 : (order[lhs.kind] ?? 0) < (order[rhs.kind] ?? 0)
         }
+        announceUserCups()
+    }
+
+    /// Tells the manager which cups the club is in this season and who
+    /// enters each (the EFL Trophy is for League One and League Two, the FA
+    /// Trophy for non-league clubs).
+    private func announceUserCups() {
+        guard let user = userClub else { return }
+        let country = user.leagueTier.country
+        let level = user.leagueTier.level
+        var lines: [String] = ["\(DomesticCups.cupName(for: country)): open to every club in the country."]
+        if let cup = DomesticCups.leagueCup(for: country), cup.levels.contains(level) {
+            lines.append("\(cup.name): for the top \(cup.levels.upperBound) divisions.")
+        }
+        if let trophy = DomesticCups.trophy(for: country), trophy.levels.contains(level) {
+            lines.append(country == .england ? "\(trophy.name): for League One and League Two clubs only."
+                                             : "\(trophy.name): for lower-division clubs only.")
+        }
+        if let nonLeague = DomesticCups.nonLeagueTrophy(for: country), nonLeague.levels.contains(level) {
+            lines.append("\(nonLeague.name): for non-league clubs only (National League and below).")
+        }
+        addNews(headline: "Your Cups This Season",
+                body: "\(user.name) are entered in: " + lines.joined(separator: " "),
+                category: .general, sender: "Club Secretary")
     }
 
     /// Builds one knockout cup from `members` on its kind's cup nights.
@@ -3043,7 +3068,8 @@ public final class GameState: Codable {
             applyDerbyAftermath(derby, result: result, userWasHome: fixture.homeClubId == uid)
         }
 
-        if fixture.involves(clubId: userClubId ?? UUID()) {
+        // Pre-season results never move the board or the owner's targets.
+        if fixture.involves(clubId: userClubId ?? UUID()), !Self.isPreseason(fixture.competition) {
             if gameMode == .createClub {
                 updateOwnerMatchPerformance(after: result, userWasHome: fixture.homeClubId == userClubId)
             } else if gameMode == .manageClub {
@@ -3074,6 +3100,7 @@ public final class GameState: Codable {
             checkMatchAchievements(fixture)
             checkClubRecords(fixture)
             payWinBonusIfDue(fixture)
+            payPreseasonMoney(fixture)
         }
         return fixture.isPlayed
     }
@@ -5259,6 +5286,11 @@ public final class GameState: Codable {
     /// the first competitive slot and therefore does not alter league tables
     /// or bring cup rounds forward.
     private func schedulePreseasonFriendlies(starting year: Int) {
+        // Local friendly, summer tour, home trophy or invitational cup.
+        schedulePreseason(year: year)
+    }
+
+    private func oldSchedulePreseasonFriendlies(starting year: Int) {
         guard gameMode == .manageClub, let user = userClub else { return }
         let opponents = clubs
             .filter { $0.id != user.id && !$0.isUserClub }
