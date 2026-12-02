@@ -2785,7 +2785,7 @@ public final class GameState: Codable {
             homeCoachingMultiplier: coachingMultiplier(for: fixture.homeClubId) * cupStature(fixture, home: true),
             awayCoachingMultiplier: coachingMultiplier(for: fixture.awayClubId) * cupStature(fixture, home: false)
         )
-        config.weather = MatchWeather.forMatch(date: fixture.date, country: homeClub.leagueTier.country)
+        config.weather = MatchWeather.forMatch(date: fixture.date, country: homeClub.leagueTier.country, fixtureId: fixture.id)
         // Only the user's own matches are read; the rest just need a score.
         config.narrate = userClubId.map { fixture.involves(clubId: $0) } ?? true
         if let carry {

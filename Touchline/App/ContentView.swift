@@ -31,6 +31,20 @@ public struct ContentView: View {
         }
     }
 
+    /// The stadium, sky and weather of the next (or current) match, for the
+    /// backdrop of Home, match day, the match and full time.
+    private var matchScene: MatchScene? {
+        switch gameState.currentScreen {
+        case .dashboard, .matchDay, .liveMatch, .postMatch:
+            guard let fixture = gameState.activeMatchFixture ?? gameState.nextUserFixture else { return nil }
+            var scene = gameState.matchScene(for: fixture)
+            if case .liveMatch = gameState.currentScreen { scene.animated = true }
+            return scene
+        default:
+            return nil
+        }
+    }
+
     public var body: some View {
         // Money in the currency of the user's league (pounds, euros, ...).
         let _ = Currency.update(for: gameState.userClub?.leagueTier.country)
@@ -142,6 +156,7 @@ public struct ContentView: View {
         .groupBoxStyle(GFGroupBoxStyle())
         .environment(\.stadiumTheme, stadiumTheme)
         .environment(\.europeanNight, europeanNight)
+        .environment(\.matchScene, matchScene)
         .preferredColorScheme(stadiumTheme ? .dark : nil)
         .tint(stadiumTheme ? Color(hex: "FF8A65") : nil)
         .toolbarBackground(stadiumTheme ? Color(hex: "07171A").opacity(0.92) : Color(UIColor.systemBackground), for: .navigationBar)
@@ -2945,6 +2960,12 @@ public struct MatchDayView: View {
 
     private func actions(fixture: Fixture) -> some View {
         VStack(spacing: 12) {
+            // Kick-off time, the stadium, the light and the weather.
+            Text(gameState.matchScene(for: fixture).summary)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 20)
             Button {
                 gameState.currentScreen = .liveMatch
             } label: {

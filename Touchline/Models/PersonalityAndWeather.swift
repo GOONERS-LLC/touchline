@@ -138,18 +138,29 @@ public enum MatchWeather: String, Codable, CaseIterable {
     }
 
     /// The weather for a match on `date` ("yyyy-MM-dd") in a country.
-    static func forMatch(date: String, country: LeagueCountry?) -> MatchWeather {
+    /// With a fixture id the weather is the same every time it is asked for,
+    /// so the match screen's sky matches what the engine plays in.
+    static func forMatch(date: String, country: LeagueCountry?, fixtureId: UUID? = nil) -> MatchWeather {
+        if let fixtureId {
+            var rng = SeededGenerator(seed: UInt64(fixtureId.uuidString.hashValueStable))
+            return pick(date: date, country: country, using: &rng)
+        }
+        var rng = SystemRandomNumberGenerator()
+        return pick(date: date, country: country, using: &rng)
+    }
+
+    private static func pick<G: RandomNumberGenerator>(date: String, country: LeagueCountry?, using gen: inout G) -> MatchWeather {
         let month = Int(date.dropFirst(5).prefix(2)) ?? 9
         let winter = [11, 12, 1, 2].contains(month)
         let summer = [6, 7, 8].contains(month)
         let cold: Set<LeagueCountry> = [.norway, .sweden, .russia, .ukraine, .poland, .czechRepublic, .scotland, .denmark]
         let hot: Set<LeagueCountry> = [.spain, .portugal, .italy, .turkey, .greece, .mexico, .unitedStates]
-        let roll = Double.random(in: 0..<1)
+        let roll = Double.random(in: 0..<1, using: &gen)
         if winter && cold.contains(country ?? .england) && roll < 0.18 { return .snow }
         if winter && roll < 0.05 { return .snow }
         if summer && hot.contains(country ?? .england) && roll < 0.35 { return .heat }
         let wetCountry = [LeagueCountry.england, .scotland, .netherlands, .belgium].contains(country ?? .england)
-        let r = Double.random(in: 0..<1)
+        let r = Double.random(in: 0..<1, using: &gen)
         if r < (wetCountry ? 0.07 : 0.04) { return .heavyRain }
         if r < (wetCountry ? 0.30 : 0.18) { return .rain }
         if r < 0.40 { return .wind }

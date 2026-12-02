@@ -256,9 +256,13 @@ extension Color {
 struct StadiumBackground: View {
     @Environment(\.stadiumTheme) private var stadium
     @Environment(\.europeanNight) private var europeanNight
+    @Environment(\.matchScene) private var matchScene
 
     var body: some View {
-        if stadium && europeanNight != .none {
+        if stadium, let matchScene {
+            // Home, match day, the match and full time: the real stadium.
+            MatchSceneBackground(scene: matchScene)
+        } else if stadium && europeanNight != .none {
             EuropeanNightBackground(night: europeanNight)
         } else if stadium {
             GeometryReader { geo in
