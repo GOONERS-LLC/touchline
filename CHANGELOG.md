@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Real-world money. Every top flight pays its own central TV money and merit
+  money, sized from the clubs' published accounts: 12th in the Premier League
+  is worth about £24m in merit on top of roughly £106m in central money, not
+  £12m in all. La Liga's merit is weighted to the top; the Bundesliga, Serie A
+  and Ligue 1 have their own scales. Relegated Premier League clubs get
+  parachute payments, and the lower divisions take a share of their top
+  flight's deal.
+- Cup money follows each country's real prize ladder, round by round, with
+  more for the final.
+- European money uses UEFA's 2024-27 figures: starting fee, win and draw
+  bonuses, the league-phase ranking bonus, a fee for each knockout round and
+  the winner's bonus, plus market money that follows the club's standing. A
+  Champions League winner banks about £120m.
+- Club and manager reputation grow at realistic rates. Finishing above
+  where your club's stature predicts raises it and falling short lowers it;
+  titles and cups count for more in stronger leagues; a European run counts
+  by competition and by how far you went. A manager's standing also follows
+  the job: taking charge of a big club in a big league is a statement on
+  its own.
+- Tactics matter. Seven play styles (Balanced, Tiki-Taka, Gegenpress,
+  Counter-Attack, Wing Play, Route One, Park the Bus) set mentality,
+  pressing, tempo, width and passing in one tap. Each pays off or backfires
+  depending on your players and the opponent: technique against their press,
+  big strikers against their centre-backs, pace against their back line.
+  The Tactics screen rates each style for the next match, and AI managers
+  choose a style for every game.
+- New career setup: a step-by-step manager card, a club picker with
+  search across every league, each club's board goal, budget and squad
+  rating, and a job brief before you accept. Founding a club has a vision
+  choice, a colour palette with a live crest, and a choice of which League
+  Two club to replace.
+- Faster weeks: simulating a week of matches takes about a quarter less
+  time, and a new world is built in under half the time.
+- TSV Havelse's stadium name and capacity were corrupted in the data.
+
 - Club crests are back, but VoiceOver and the commentator skip them: the
   badge is hidden from screen readers and never spoken.
 - VoiceOver follows a live match on its own: everything that happens each
