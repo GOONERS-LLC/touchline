@@ -813,12 +813,32 @@ public struct LiveMatchView: View {
     private func startTicker() {
         guard inProgress || minute < finalMinute else { return }
         isPlaying = true
+        scheduleTick(after: gameState.matchSettings.speed.tickInterval)
+    }
+
+    /// The ticker is a chain of one-shot timers so each minute can take as
+    /// long as it needs. With VoiceOver on, a minute in which something was
+    /// read out waits for the announcement to finish; a quiet minute runs at
+    /// the chosen speed. (Every minute used to wait at least 2.5 seconds with
+    /// VoiceOver on, whatever the speed, so a match took four minutes.)
+    private func scheduleTick(after delay: Double) {
         ticker?.invalidate()
-        // With VoiceOver on, give each minute time to be read out.
-        let interval = voiceOverOn ? max(2.5, gameState.matchSettings.speed.tickInterval) : gameState.matchSettings.speed.tickInterval
-        ticker = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in
-            Task { @MainActor in tick() }
+        ticker = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { _ in
+            Task { @MainActor in
+                guard isPlaying else { return }
+                let spokenCharacters = tick()
+                // The minute may have stopped play (half-time, an injury, full time).
+                guard isPlaying else { return }
+                scheduleTick(after: delayAfterMinute(spokenCharacters: spokenCharacters))
+            }
         }
+    }
+
+    private func delayAfterMinute(spokenCharacters: Int) -> Double {
+        let base = gameState.matchSettings.speed.tickInterval
+        guard voiceOverOn, spokenCharacters > 0 else { return base }
+        // VoiceOver at its default rate reads roughly fifteen characters a second.
+        return max(base, 0.8 + Double(spokenCharacters) / 15.0)
     }
 
     private func stopTicker() {
@@ -829,8 +849,11 @@ public struct LiveMatchView: View {
 
     /// One minute of the match: played by the engine if the match is live,
     /// then shown.
-    private func tick() {
-        guard let fixture else { stopTicker(); return }
+    /// Returns how many characters were announced to VoiceOver this minute.
+    @discardableResult
+    private func tick() -> Int {
+        guard let fixture else { stopTicker(); return 0 }
+        var spoken = 0
         let previous = minute
         if inProgress {
             let target = minute + 1
@@ -840,21 +863,21 @@ public struct LiveMatchView: View {
                 // Final whistle: write the result like any other match.
                 gameState.simulateFixture(id: fixture.id)
             }
-            reveal(from: previous)
+            spoken = reveal(from: previous)
             if stillPlaying, let session {
                 if let reason = session.paused.stopReason {
                     Haptics.matchEvent(.injury)
                     stopForManager(reason)
-                    return
+                    return spoken
                 }
                 if minute == 45 && manages && gameState.matchSettings.stopAtHalfTime {
                     stopForManager("HALF-TIME")
-                    return
+                    return spoken
                 }
             }
         } else {
             minute = min(finalMinute, minute + 1)
-            reveal(from: previous)
+            spoken = reveal(from: previous)
         }
         if !inProgress && minute >= finalMinute {
             stopTicker()
@@ -862,10 +885,13 @@ public struct LiveMatchView: View {
             CrowdAtmosphere.shared.fullTime()
             AccessibilityNotification.Announcement("Full time. \(scoreText).").post()
         }
+        return spoken
     }
 
     /// Crowd, haptics and announcements for what happened since `previous`.
-    private func reveal(from previous: Int) {
+    @discardableResult
+    private func reveal(from previous: Int) -> Int {
+        var spokenCharacters = 0
         let events = result?.events ?? []
         // The crowd and haptics react to every incident, not just major ones.
         for ev in events where ev.minute > previous && ev.minute <= minute {
@@ -888,7 +914,9 @@ public struct LiveMatchView: View {
         let happened = events.filter { $0.minute > previous && $0.minute <= minute && $0.type != .commentary }
         if voiceOverOn, !happened.isEmpty {
             let lines = happened.map { "\($0.minute) minutes. \($0.detailText)" }
-            AccessibilityNotification.Announcement(lines.joined(separator: " ")).post()
+            let announcement = lines.joined(separator: " ")
+            spokenCharacters = announcement.count
+            AccessibilityNotification.Announcement(announcement).post()
         }
 
         // Announce major events as their minute arrives.
@@ -903,6 +931,7 @@ public struct LiveMatchView: View {
                 }
             }
         }
+        return spokenCharacters
     }
 
     /// Finishes the match once. Simulating the rest can take a moment, and a

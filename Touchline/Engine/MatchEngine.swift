@@ -143,6 +143,10 @@ public struct MatchEngine {
         var mustComeOff = false
         /// The manager has been told (live matches).
         var managerTold = false
+        /// `InjuryEngine.proneness(of:)`, worked out the first time it is
+        /// needed: it hashes the player's id string, and was being recomputed
+        /// for all 22 players in every minute of every match.
+        var injuryProneness: Double?
 
         init(player: Player, slot: Position) {
             self.player = player
@@ -195,13 +199,33 @@ public struct MatchEngine {
         return max(15, min(Double(player.overall), value))
     }
 
+    private static let adjacentPairs: [(Position, Position)] = [
+        (.LB, .LWB), (.RB, .RWB), (.LB, .CB), (.RB, .CB), (.CB, .CDM), (.CDM, .CM), (.CM, .CAM),
+        (.LM, .LW), (.RM, .RW), (.LM, .LWB), (.RM, .RWB), (.CAM, .CF), (.CF, .ST), (.LW, .ST), (.RW, .ST),
+        (.LM, .CM), (.RM, .CM), (.LW, .RW), (.LM, .RM), (.LB, .RB), (.LWB, .RWB), (.CAM, .LW), (.CAM, .RW)
+    ]
+
+    /// Adjacency as a flat lookup table, built once. This runs for every
+    /// player in every slot of every club's auto-picked XI, every week: it
+    /// used to build 24 sets per call and was the single biggest cost of
+    /// simulating a matchweek.
+    private static let adjacencyTable: [Bool] = {
+        let all = Position.allCases
+        var table = [Bool](repeating: false, count: all.count * all.count)
+        for (a, b) in adjacentPairs {
+            guard let i = all.firstIndex(of: a), let j = all.firstIndex(of: b) else { continue }
+            table[i * all.count + j] = true
+            table[j * all.count + i] = true
+        }
+        return table
+    }()
+
+    private static let positionIndex: [Position: Int] = Dictionary(
+        uniqueKeysWithValues: Position.allCases.enumerated().map { ($1, $0) })
+
     private static func adjacent(_ a: Position, _ b: Position) -> Bool {
-        let pairs: [Set<Position>] = [
-            [.LB, .LWB], [.RB, .RWB], [.LB, .CB], [.RB, .CB], [.CB, .CDM], [.CDM, .CM], [.CM, .CAM],
-            [.LM, .LW], [.RM, .RW], [.LM, .LWB], [.RM, .RWB], [.CAM, .CF], [.CF, .ST], [.LW, .ST], [.RW, .ST],
-            [.LM, .CM], [.RM, .CM], [.LW, .RW], [.LM, .RM], [.LB, .RB], [.LWB, .RWB], [.CAM, .LW], [.CAM, .RW]
-        ]
-        return pairs.contains([a, b])
+        guard let i = positionIndex[a], let j = positionIndex[b] else { return false }
+        return adjacencyTable[i * Position.allCases.count + j]
     }
 
     // MARK: - Side State
@@ -1607,11 +1631,14 @@ public struct MatchEngine {
     private static func checkInjuries(_ side: inout SideState, club: Club, isHome: Bool, minute: Int, config: SimulationConfig,
                                       events: inout [MatchEvent]) {
         for idx in side.active.indices where side.active[idx].isOnPitch && !side.active[idx].mustComeOff {
+            let proneness = side.active[idx].injuryProneness ?? InjuryEngine.proneness(of: side.active[idx].player)
+            side.active[idx].injuryProneness = proneness
             let risk = InjuryEngine.matchInjuryRisk(player: side.active[idx].player,
                                                     fatigue: side.active[idx].currentFatigue,
                                                     minute: minute,
                                                     pressing: club.tactics.pressing,
-                                                    carryingKnock: side.active[idx].carryingKnock)
+                                                    carryingKnock: side.active[idx].carryingKnock,
+                                                    proneness: proneness)
             if Double.random(in: 0..<1) < Tuning.injuryHazard * risk {
                 injure(&side, index: idx, club: club, isHome: isHome, minute: minute, contact: false, events: &events)
             }

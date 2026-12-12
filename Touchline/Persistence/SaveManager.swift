@@ -170,14 +170,14 @@ public final class SaveManager {
         do {
             // "Until first unlock" so a background save still succeeds if the
             // device locks while the app is being suspended.
-            try packed.write(to: targetUrl, options: [.atomicWrite, .completeFileProtectionUntilFirstUserAuthentication])
+            try packed.write(to: targetUrl, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         } catch {
             throw SaveManagerError.writeFailed(error.localizedDescription)
         }
         // A tiny sidecar header lets the save list show slot details without
         // parsing a multi-megabyte save.
         if let header = try? encoder.encode(metadata) {
-            try? header.write(to: metadataURL(for: targetUrl), options: [.atomicWrite, .completeFileProtectionUntilFirstUserAuthentication])
+            try? header.write(to: metadataURL(for: targetUrl), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
     }
 
