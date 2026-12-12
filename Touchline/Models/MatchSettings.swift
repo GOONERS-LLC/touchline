@@ -16,18 +16,20 @@ public struct MatchSettings: Codable, Hashable {
         case normal = "Normal"
         case fast = "Fast"
         case veryFast = "Very Fast"
+        case turbo = "Turbo"
 
         public var id: String { rawValue }
 
         /// Real seconds per match minute. In match time per real second:
         /// Slow 30 seconds, Normal 1 minute, Fast 2 minutes, Very Fast 3
-        /// minutes.
+        /// minutes, Turbo 10 minutes (a whole match in about ten seconds).
         public var tickInterval: Double {
             switch self {
             case .slow: return 2.0
             case .normal: return 1.0
             case .fast: return 0.5
             case .veryFast: return 1.0 / 3.0
+            case .turbo: return 0.1
             }
         }
 
@@ -145,7 +147,9 @@ public struct MatchSettings: Codable, Hashable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         autoSelectMatchdayLineup = try c.decodeIfPresent(Bool.self, forKey: .autoSelectMatchdayLineup) ?? false
-        speed = try c.decodeIfPresent(Speed.self, forKey: .speed) ?? .normal
+        // A speed this version does not know (saved by a newer build) falls
+        // back to Normal rather than making the whole save unreadable.
+        speed = (try? c.decodeIfPresent(Speed.self, forKey: .speed)) ?? .normal
         stopAtHalfTime = try c.decodeIfPresent(Bool.self, forKey: .stopAtHalfTime) ?? true
         autoSubTiming = try c.decodeIfPresent(AutoSubTiming.self, forKey: .autoSubTiming) ?? .secondHalf
         autoSubAggression = try c.decodeIfPresent(AutoSubAggression.self, forKey: .autoSubAggression) ?? .balanced

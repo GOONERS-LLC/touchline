@@ -48,9 +48,10 @@ public struct InjuryEngine {
         fatigue: Double,
         minute: Int,
         pressing: PressingIntensity,
-        carryingKnock: Bool
+        carryingKnock: Bool,
+        proneness knownProneness: Double? = nil
     ) -> Double {
-        var risk = proneness(of: player)
+        var risk = knownProneness ?? proneness(of: player)
         // Short of match fitness: the classic soft-tissue injury.
         let fitness = player.matchFitness
         if fitness < 55 { risk *= 2.6 } else if fitness < 70 { risk *= 1.8 } else if fitness < 85 { risk *= 1.25 }

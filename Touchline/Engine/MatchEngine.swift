@@ -147,6 +147,10 @@ public struct MatchEngine {
         var mustComeOff = false
         /// The manager has been told (live matches).
         var managerTold = false
+        /// `InjuryEngine.proneness(of:)`, worked out the first time it is
+        /// needed: it hashes the player's id string, and was being recomputed
+        /// for all 22 players in every minute of every match.
+        var injuryProneness: Double?
 
         init(player: Player, slot: Position) {
             self.player = player
@@ -199,13 +203,33 @@ public struct MatchEngine {
         return max(15, min(Double(player.overall), value))
     }
 
+    private static let adjacentPairs: [(Position, Position)] = [
+        (.LB, .LWB), (.RB, .RWB), (.LB, .CB), (.RB, .CB), (.CB, .CDM), (.CDM, .CM), (.CM, .CAM),
+        (.LM, .LW), (.RM, .RW), (.LM, .LWB), (.RM, .RWB), (.CAM, .CF), (.CF, .ST), (.LW, .ST), (.RW, .ST),
+        (.LM, .CM), (.RM, .CM), (.LW, .RW), (.LM, .RM), (.LB, .RB), (.LWB, .RWB), (.CAM, .LW), (.CAM, .RW)
+    ]
+
+    /// Adjacency as a flat lookup table, built once. This runs for every
+    /// player in every slot of every club's auto-picked XI, every week: it
+    /// used to build 24 sets per call and was the single biggest cost of
+    /// simulating a matchweek.
+    private static let adjacencyTable: [Bool] = {
+        let all = Position.allCases
+        var table = [Bool](repeating: false, count: all.count * all.count)
+        for (a, b) in adjacentPairs {
+            guard let i = all.firstIndex(of: a), let j = all.firstIndex(of: b) else { continue }
+            table[i * all.count + j] = true
+            table[j * all.count + i] = true
+        }
+        return table
+    }()
+
+    private static let positionIndex: [Position: Int] = Dictionary(
+        uniqueKeysWithValues: Position.allCases.enumerated().map { ($1, $0) })
+
     private static func adjacent(_ a: Position, _ b: Position) -> Bool {
-        let pairs: [Set<Position>] = [
-            [.LB, .LWB], [.RB, .RWB], [.LB, .CB], [.RB, .CB], [.CB, .CDM], [.CDM, .CM], [.CM, .CAM],
-            [.LM, .LW], [.RM, .RW], [.LM, .LWB], [.RM, .RWB], [.CAM, .CF], [.CF, .ST], [.LW, .ST], [.RW, .ST],
-            [.LM, .CM], [.RM, .CM], [.LW, .RW], [.LM, .RM], [.LB, .RB], [.LWB, .RWB], [.CAM, .LW], [.CAM, .RW]
-        ]
-        return pairs.contains([a, b])
+        guard let i = positionIndex[a], let j = positionIndex[b] else { return false }
+        return adjacencyTable[i * Position.allCases.count + j]
     }
 
     // MARK: - Side State
@@ -1686,11 +1710,14 @@ public struct MatchEngine {
     private static func checkInjuries(_ side: inout SideState, club: Club, isHome: Bool, minute: Int, config: SimulationConfig,
                                       events: inout [MatchEvent]) {
         for idx in side.active.indices where side.active[idx].isOnPitch && !side.active[idx].mustComeOff {
+            let proneness = side.active[idx].injuryProneness ?? InjuryEngine.proneness(of: side.active[idx].player)
+            side.active[idx].injuryProneness = proneness
             let risk = InjuryEngine.matchInjuryRisk(player: side.active[idx].player,
                                                     fatigue: side.active[idx].currentFatigue,
                                                     minute: minute,
                                                     pressing: club.tactics.pressing,
-                                                    carryingKnock: side.active[idx].carryingKnock)
+                                                    carryingKnock: side.active[idx].carryingKnock,
+                                                    proneness: proneness)
             if Double.random(in: 0..<1) < Tuning.injuryHazard * risk {
                 injure(&side, index: idx, club: club, isHome: isHome, minute: minute, contact: false, events: &events)
             }
@@ -1762,6 +1789,26 @@ public struct MatchEngine {
                     }
                 }
             }
+            // A keeper sent off: the reserve keeper comes on for an outfield
+            // player, as any manager would do. Nobody used to take the gloves:
+            // the side played on with the engine's lowest keeper rating and
+            // the keeper on the bench never came on. The manager's own
+            // side is his to change: his lineup is re-applied every minute of
+            // a live match, so the engine must not rearrange it.
+            let keeperOnPitch = side.active.contains { $0.isOnPitch && $0.slot == .GK }
+            let keeperSentOff = side.active.contains { $0.isSentOff && $0.slot == .GK }
+            if keeperSentOff, !keeperOnPitch, !isUser,
+               side.canSubstitute(atMinute: minute, extraTime: state.isExtraTime),
+               let gkIdx = side.bench.firstIndex(where: { $0.primaryPosition == .GK }),
+               let outIdx = side.active.indices
+                   .filter({ side.active[$0].isOnPitch })
+                   .min(by: { side.active[$0].effectiveSkill() < side.active[$1].effectiveSkill() }) {
+                let keeper = side.bench[gkIdx]
+                substitute(&side, outIndex: outIdx, incoming: keeper, club: club, isHome: isHome, minute: minute,
+                           reason: .tactical, events: &state.events)
+                side.active[outIdx].slot = .GK
+                side.active[outIdx].slotRating = rating(of: keeper, in: .GK)
+            }
             if isHome { state.home = side } else { state.away = side }
         }
     }
@@ -1797,6 +1844,9 @@ public struct MatchEngine {
         if minute == 46 { decideNow = Double.random(in: 0..<1) < (side.goals < opponentGoals ? 0.35 : 0.12) }
         else if minute < 55 { decideNow = Double.random(in: 0..<1) < 0.02 }
         else if minute <= 88 { decideNow = Double.random(in: 0..<1) < 0.10 }
+        // Extra time brings an extra change and window; without this branch
+        // no side the engine runs could ever use them.
+        else if extraTime { decideNow = Double.random(in: 0..<1) < 0.06 }
         else { decideNow = false }
         guard decideNow else { return }
 
