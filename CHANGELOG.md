@@ -41,6 +41,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Faster weeks: simulating a week of matches takes about a quarter less
   time, and a new world is built in under half the time.
 - TSV Havelse's stadium name and capacity were corrupted in the data.
+- Money arrives when real clubs get it. Central TV money comes in ten
+  monthly instalments from August to May; merit money the week the league's
+  last round is played; the UEFA starting fee with the first league-phase
+  match in September; win bonuses, the ranking bonus and knockout fees as
+  they are earned; cup prize money round by round.
+- Every play style is a real choice. Attacking mentalities and wide play are
+  no longer free wins, and a high press, long balls and a fast tempo now pay
+  their way, so each style is the right call for some squads against some
+  opponents (AI managers now pick each of the seven between 10% and 24% of
+  the time).
+- Cup press conferences ask about the cup: first legs, second legs on
+  aggregate, finals and play-offs have their own questions, and league
+  questions (the table, a run of form, "three points") only follow league
+  games.
+- The contract renewal screen matches the transfer screen: arrow steppers
+  for wage, length and bonus that VoiceOver can adjust (the wage slider
+  could not be), his agent's demand and mood up front, and his counter-offer
+  with a one-tap Accept.
 
 - Club crests are back, but VoiceOver and the commentator skip them: the
   badge is hidden from screen readers and never spoken.
