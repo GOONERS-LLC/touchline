@@ -37,7 +37,7 @@ struct TrophyCabinetView: View {
             if !shelf.seasons.contains(year) { shelf.seasons.insert(year, at: 0) }
             byCompetition[cup.name] = shelf
         }
-        let order: [HonourRecord.Kind: Int] = [.europe: 0, .league: 1, .cup: 2]
+        let order: [HonourRecord.Kind: Int] = [.europe: 0, .league: 1, .cup: 2, .preseason: 3]
         return byCompetition.values.sorted {
             if $0.kind != $1.kind { return (order[$0.kind] ?? 3) < (order[$1.kind] ?? 3) }
             if $0.seasons.count != $1.seasons.count { return $0.seasons.count > $1.seasons.count }
@@ -48,6 +48,7 @@ struct TrophyCabinetView: View {
     private func symbol(for kind: HonourRecord.Kind) -> String {
         switch kind {
         case .europe: return "star.circle.fill"
+        case .preseason: return "trophy"
         case .league: return "trophy.fill"
         case .cup: return "trophy.circle.fill"
         }
@@ -87,7 +88,7 @@ struct TrophyCabinetView: View {
                             .accessibilityHidden(true)
                         Text("The cabinet is empty, for now.")
                             .font(.headline)
-                        Text("Every league title, cup and European trophy you win here will be put on display.")
+                        Text("Every league title, cup, European trophy and pre-season trophy you win here will be put on display.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -112,7 +113,7 @@ struct TrophyCabinetView: View {
     private func shelfView(_ shelf: Shelf) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(shelf.competition.uppercased())
+                Text((shelf.kind == .preseason ? "\(shelf.competition) · Pre-Season" : shelf.competition).uppercased())
                     .font(.gfLabel(15))
                 Spacer()
                 Text("× \(shelf.seasons.count)")
@@ -125,7 +126,7 @@ struct TrophyCabinetView: View {
                     ForEach(Array(shelf.seasons.enumerated()), id: \.offset) { _, season in
                         VStack(spacing: 4) {
                             Image(systemName: symbol(for: shelf.kind))
-                                .font(.system(size: shelf.kind == .cup ? 34 : 40))
+                                .font(.system(size: shelf.kind == .preseason ? 28 : shelf.kind == .cup ? 34 : 40))
                                 .foregroundStyle(
                                     LinearGradient(colors: [Color(hex: "FFF2B0"), Self.gold, Color(hex: "C8961E")],
                                                    startPoint: .top, endPoint: .bottom)
@@ -148,6 +149,6 @@ struct TrophyCabinetView: View {
         .padding(14)
         .gfCard()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(shelf.competition): \(shelf.seasons.count) \(shelf.seasons.count == 1 ? "win" : "wins"), in \(shelf.seasons.joined(separator: ", ")).")
+        .accessibilityLabel("\(shelf.competition)\(shelf.kind == .preseason ? ", pre-season" : ""): \(shelf.seasons.count) \(shelf.seasons.count == 1 ? "win" : "wins"), in \(shelf.seasons.joined(separator: ", ")).")
     }
 }

@@ -1569,7 +1569,7 @@ public final class GameState: Codable {
     public var clubValuation: Int {
         guard let club = userClub else { return 0 }
         // Trophies won (any era) and the supporters' mood add a premium.
-        let trophies = history.honours(for: club.id).count
+        let trophies = history.honours(for: club.id).filter { $0.kind != .preseason }.count
             + domesticCups.filter { $0.championClubId == club.id }.count
         return OwnerBusiness.valuation(of: club, debt: owner.totalDebt, honours: trophies,
                                        supporterMood: owner.supporterConfidence)

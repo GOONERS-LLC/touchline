@@ -1834,7 +1834,7 @@ public struct StandingsView: View {
     @State private var selectedCupName: String?
     @State private var leaderboard: Leaderboard = .goals
 
-    enum LeagueView: String, CaseIterable { case table = "Table", cup = "Cup", stats = "Stats" }
+    enum LeagueView: String, CaseIterable { case table = "Table", cup = "Cup", preseason = "Pre-Season", stats = "Stats" }
     enum Leaderboard: String, CaseIterable { case goals = "Goals", assists = "Assists", ratings = "Ratings" }
 
     private var displayedLeague: League? {
@@ -1873,7 +1873,10 @@ public struct StandingsView: View {
                 Section {
                     leaguePicker(current: league)
                     let hasCup = gameState.domesticCups.contains(where: { $0.country == league.tier.country })
-                    GFTabs(selection: $view, options: LeagueView.allCases.filter { hasCup || $0 != .cup }.map { ($0, $0.rawValue) })
+                    let hasPreseason = gameState.season.fixtures.contains { GameState.isPreseason($0.competition) }
+                    GFTabs(selection: $view, options: LeagueView.allCases
+                        .filter { (hasCup || $0 != .cup) && (hasPreseason || $0 != .preseason) }
+                        .map { ($0, $0.rawValue) })
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 }
@@ -1889,6 +1892,8 @@ public struct StandingsView: View {
                         }
                     }
                     cupSections(cup)
+                } else if view == .preseason {
+                    PreseasonSections()
                 } else if view == .stats {
                     leaderboardSections(league)
                 } else {
