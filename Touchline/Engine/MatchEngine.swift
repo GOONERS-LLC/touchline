@@ -1710,6 +1710,26 @@ public struct MatchEngine {
                     }
                 }
             }
+            // A keeper sent off: the reserve keeper comes on for an outfield
+            // player, as any manager would do. Nobody used to take the gloves:
+            // the side played on with the engine's lowest keeper rating and
+            // the keeper on the bench never came on. The manager's own
+            // side is his to change: his lineup is re-applied every minute of
+            // a live match, so the engine must not rearrange it.
+            let keeperOnPitch = side.active.contains { $0.isOnPitch && $0.slot == .GK }
+            let keeperSentOff = side.active.contains { $0.isSentOff && $0.slot == .GK }
+            if keeperSentOff, !keeperOnPitch, !isUser,
+               side.canSubstitute(atMinute: minute, extraTime: state.isExtraTime),
+               let gkIdx = side.bench.firstIndex(where: { $0.primaryPosition == .GK }),
+               let outIdx = side.active.indices
+                   .filter({ side.active[$0].isOnPitch })
+                   .min(by: { side.active[$0].effectiveSkill() < side.active[$1].effectiveSkill() }) {
+                let keeper = side.bench[gkIdx]
+                substitute(&side, outIndex: outIdx, incoming: keeper, club: club, isHome: isHome, minute: minute,
+                           reason: .tactical, events: &state.events)
+                side.active[outIdx].slot = .GK
+                side.active[outIdx].slotRating = rating(of: keeper, in: .GK)
+            }
             if isHome { state.home = side } else { state.away = side }
         }
     }
@@ -1745,6 +1765,9 @@ public struct MatchEngine {
         if minute == 46 { decideNow = Double.random(in: 0..<1) < (side.goals < opponentGoals ? 0.35 : 0.12) }
         else if minute < 55 { decideNow = Double.random(in: 0..<1) < 0.02 }
         else if minute <= 88 { decideNow = Double.random(in: 0..<1) < 0.10 }
+        // Extra time brings an extra change and window; without this branch
+        // no side the engine runs could ever use them.
+        else if extraTime { decideNow = Double.random(in: 0..<1) < 0.06 }
         else { decideNow = false }
         guard decideNow else { return }
 

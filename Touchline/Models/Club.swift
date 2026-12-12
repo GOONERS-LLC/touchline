@@ -46,6 +46,11 @@ public struct Club: Codable, Identifiable, Hashable {
     
     // Completed Match Logs
     public var seasonResults: [MatchResult]
+
+    /// Save-format marker for one-off repairs on load. Version 1: wage
+    /// budgets already carry the 35% headroom over the wage bill.
+    var financesVersion: Int = Club.currentFinancesVersion
+    static let currentFinancesVersion = 1
     
     // MARK: - Initializer
     
@@ -764,7 +769,7 @@ public struct Club: Codable, Identifiable, Hashable {
         case primaryColor, secondaryColor, leagueTier, reputation, isUserClub
         case players, manager, academyProspects, finances, staff
         case trainingFacilityLevel, youthAcademyLevel, medicalFacilityLevel
-        case tactics, seasonResults
+        case tactics, seasonResults, financesVersion
     }
 
     public init(from decoder: Decoder) throws {
@@ -795,8 +800,14 @@ public struct Club: Codable, Identifiable, Hashable {
         // headroom must reflect the club's real stadium and current squad.
         finances.stadiumCapacity = stadiumCapacity
         finances.currentWageBill = totalWeeklyWageBill
-        // Older saves get the larger wage budgets too.
-        ensureWageHeadroom()
+        // Older saves get the larger wage budgets too, once. Doing this on
+        // every load raised a budget to 1.35 times whatever the bill had
+        // grown to, so saving and reloading kept ratcheting it up.
+        financesVersion = try c.decodeIfPresent(Int.self, forKey: .financesVersion) ?? 0
+        if financesVersion < 1 {
+            ensureWageHeadroom()
+            financesVersion = Club.currentFinancesVersion
+        }
     }
 }
 

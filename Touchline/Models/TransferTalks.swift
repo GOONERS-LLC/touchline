@@ -284,6 +284,15 @@ extension GameState {
             guard let i = talks, pendingTransferOffers[i].status == .personalTerms else {
                 return NegotiationReply(.rejected, "Agree a fee with \(clubs[sellerIdx].name) first.")
             }
+            // The fee was agreed with another club (or he was a free agent),
+            // and he has since signed for this one. That deal no longer
+            // stands: it used to complete with the new club as the seller, at
+            // a fee it never agreed.
+            if pendingTransferOffers[i].fromClubId != clubs[sellerIdx].id {
+                pendingTransferOffers[i].status = .withdrawn
+                pendingTransferOffers[i].weeksUntilResponse = 0
+                return NegotiationReply(.walkedAway, "\(player.fullName) has joined \(clubs[sellerIdx].name), so the deal you agreed no longer stands. Talk to \(clubs[sellerIdx].name) if you still want him.")
+            }
         } else if talks == nil {
             pendingTransferOffers.append(TransferOffer(
                 playerId: playerId,

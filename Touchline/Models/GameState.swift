@@ -2499,8 +2499,15 @@ public final class GameState: Codable {
                                      config: prepared.config)
         // Changes for this match are for this match only; the usual lineup
         // returns afterwards unless the manager keeps it.
-        if prepared.config.userClubId != nil {
+        if let uid = prepared.config.userClubId {
             beginMatchOnlyLineup()
+            // An automatic matchday pick can choose another formation. The
+            // live match re-reads the manager's tactics every minute, so they
+            // must hold the formation that kicked off; copying only the eleven
+            // put a 3-5-2 side back into 4-4-2 positions from the second minute.
+            if let userIdx = clubs.firstIndex(where: { $0.id == uid }) {
+                clubs[userIdx].tactics = prepared.home.id == uid ? prepared.home.tactics : prepared.away.tactics
+            }
             syncUserLineupToPitch()
         }
         return true
@@ -2618,16 +2625,40 @@ public final class GameState: Codable {
             }
         }
         
-        for pIdx in homeClub.players.indices {
-            let id = homeClub.players[pIdx].id
-            if let before = homeSuspensionsBefore[id] {
-                homeClub.players[pIdx].suspendedMatches = max(0, min(homeClub.players[pIdx].suspendedMatches, before - 1))
+        if fixture.isEuropean {
+            // UEFA discipline is separate, exactly as for the European ties
+            // the user is not in (`playEuropeanMatch`): a domestic ban is not
+            // served in Europe, and cards shown in Europe do not count towards
+            // domestic bans. The user's ties are played as fixtures in the
+            // season list, so they came through here and leaked both ways.
+            var discipline: [UUID: (Int, Int)] = [:]
+            for player in clubs[homeIdx].players + clubs[awayIdx].players {
+                discipline[player.id] = (player.suspendedMatches, player.yellowCards)
             }
-        }
-        for pIdx in awayClub.players.indices {
-            let id = awayClub.players[pIdx].id
-            if let before = awaySuspensionsBefore[id] {
-                awayClub.players[pIdx].suspendedMatches = max(0, min(awayClub.players[pIdx].suspendedMatches, before - 1))
+            for pIdx in homeClub.players.indices {
+                if let saved = discipline[homeClub.players[pIdx].id] {
+                    homeClub.players[pIdx].suspendedMatches = saved.0
+                    homeClub.players[pIdx].yellowCards = saved.1
+                }
+            }
+            for pIdx in awayClub.players.indices {
+                if let saved = discipline[awayClub.players[pIdx].id] {
+                    awayClub.players[pIdx].suspendedMatches = saved.0
+                    awayClub.players[pIdx].yellowCards = saved.1
+                }
+            }
+        } else {
+            for pIdx in homeClub.players.indices {
+                let id = homeClub.players[pIdx].id
+                if let before = homeSuspensionsBefore[id] {
+                    homeClub.players[pIdx].suspendedMatches = max(0, min(homeClub.players[pIdx].suspendedMatches, before - 1))
+                }
+            }
+            for pIdx in awayClub.players.indices {
+                let id = awayClub.players[pIdx].id
+                if let before = awaySuspensionsBefore[id] {
+                    awayClub.players[pIdx].suspendedMatches = max(0, min(awayClub.players[pIdx].suspendedMatches, before - 1))
+                }
             }
         }
         
@@ -3398,6 +3429,18 @@ public final class GameState: Codable {
               let (player, _) = player(withId: offer.playerId),
               let sellerIdx = clubs.firstIndex(where: { $0.id == userClubId }),
               let buyerIdx = clubs.firstIndex(where: { $0.id == offer.toClubId }) else { return }
+
+        // A bid made just before the deadline stays in the inbox for three
+        // weeks, but a permanent move cannot go through once the window shuts.
+        if !offer.isLoan && !isTransferWindowOpen {
+            offer.status = .withdrawn
+            offer.weeksUntilResponse = 0
+            pendingTransferOffers[idx] = offer
+            addNews(headline: "\(clubs[buyerIdx].name) Bid Lapses",
+                    body: "The transfer window has closed, so \(clubs[buyerIdx].name)'s offer for \(player.fullName) can no longer be completed.",
+                    category: .transfer, sender: clubs[buyerIdx].name)
+            return
+        }
 
         let wasKeyPlayer = !offer.isLoan
             && Double(player.overall) >= clubs[sellerIdx].startingXIAverageOverall - 1
@@ -4563,6 +4606,10 @@ public final class GameState: Codable {
     // MARK: - Season Transition
 
     public func startNewSeason() {
+        // Only ever from the end of a season, once. The season review's button
+        // called this directly, and a second tap while its cover was closing
+        // ran it again: a whole season skipped, everyone two years older.
+        guard isEndOfSeason else { return }
         // Loanees go home before contracts, retirements and squad sizes are reviewed.
         returnLoanedPlayers()
         // Older saves: leagues no longer in the game leave between seasons.
