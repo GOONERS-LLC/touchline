@@ -627,16 +627,6 @@ Touchline is GridironFC 1.6.0, unchanged in play, with:
 - **All emojis** — event icons now use SF Symbols and flags render as
   three-letter country codes.
 
-## [4.4.0] - 2026-12-12
-
-- Pre-season invitational cups get a full league table on a new Pre-Season
-  tab in Standings: P, W, D, L, GF, GA, GD, points and form, with every
-  result and the friendlies and tour matches listed underneath.
-- Pre-season trophies: the invitational winners and the winner of a big
-  club's home trophy match lift a trophy. Wins get a celebration screen, a
-  place in the trophy cabinet and the roll of honour. They do not count for
-  achievements or the club's valuation.
-
 ## [2.3.0] - 2026-11-13
 
 ### Added
