@@ -33,7 +33,8 @@ struct LineupEditorView: View {
                     formation: club.tactics.formation,
                     players: club.startingXIPlayers,
                     selectedPlayerId: selectedId,
-                    onSelect: { tap($0.id) }
+                    onSelect: { tap($0.id) },
+                    onProfile: { showProfile($0.id) }
                 )
 
                 if voiceOver {

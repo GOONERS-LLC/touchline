@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- VoiceOver: players in the starting eleven have a "View profile" action
+  (and a press-and-hold menu), like the bench and reserves.
+- VoiceOver: after an offer, focus moves to the other side's answer, so a
+  counter is read in full before the Accept button.
+
 - Clubs no longer slide into debt after a couple of signings. Running costs
   drop from 33% to 20% of turnover, and wage budgets from 68-90% to 52-68%
   of it, so a club paying its budget makes money. The board caps a new

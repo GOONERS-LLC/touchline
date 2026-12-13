@@ -3618,6 +3618,8 @@ public struct ContractRenewalView: View {
     @State private var acceptedOffer = false
     /// His latest answer, when he countered.
     @State private var lastAnswer: ContractRenewalResult?
+    /// VoiceOver moves to his answer after each offer.
+    @AccessibilityFocusState private var answerFocused: Bool
 
     private var lookup: (player: Player, club: Club?)? {
         gameState.player(withId: playerId)
@@ -3719,7 +3721,9 @@ public struct ContractRenewalView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.gfNavy))
-                    .accessibilityHidden(true)   // already announced
+                    .accessibilityLabel(answer.message)
+                    .accessibilityAddTraits(.isStaticText)
+                    .accessibilityFocused($answerFocused)
             }
 
             if let counter = lastAnswer?.demandedWage, lastAnswer?.accepted == false {
@@ -3783,8 +3787,10 @@ public struct ContractRenewalView: View {
             showOutcome = true
             try? SaveManager.shared.autoSave(gameState: gameState)
         } else {
-            // His answer replaces the message box, with an Accept button.
-            AccessibilityNotification.Announcement(result.message).post()
+            // His answer appears by the buttons, with an Accept button.
+            // VoiceOver moves to it, so it is read in full.
+            answerFocused = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { answerFocused = true }
         }
     }
 }
@@ -4390,6 +4396,9 @@ public struct NegotiationView: View {
 
     /// The other side's latest answer.
     @State private var reply: NegotiationReply?
+    /// VoiceOver moves here after every answer, so the reply is read in
+    /// full instead of being cut off by the new Accept button.
+    @AccessibilityFocusState private var replyFocused: Bool
     @State private var outcomeMessage: String?
     @State private var showOutcome = false
 
@@ -4572,7 +4581,9 @@ public struct NegotiationView: View {
                         .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .fill(reply.kind == .feeAgreed || reply.kind == .completed ? Color.gfMint.opacity(0.35)
                                   : reply.kind == .countered ? Color.gfNavy : Color.lossRed.opacity(0.4)))
-                        .accessibilityHidden(true)   // already announced
+                        .accessibilityLabel(reply.message)
+                        .accessibilityAddTraits(.isStaticText)
+                        .accessibilityFocused($replyFocused)
                         .id(reply.message)
                         .transition(.opacity)
                 }
@@ -4754,6 +4765,13 @@ public struct NegotiationView: View {
         }
     }
 
+    /// Moves VoiceOver to their answer once it is on screen. (An
+    /// announcement was cut off as focus jumped to the new Accept button.)
+    private func focusReply() {
+        replyFocused = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { replyFocused = true }
+    }
+
     private func submit(player: Player, club: Club?) {
         let answer: NegotiationReply
         if onTerms(club: club) {
@@ -4768,7 +4786,7 @@ public struct NegotiationView: View {
             }
         }
         withAnimation { reply = answer }
-        AccessibilityNotification.Announcement(answer.message).post()
+        focusReply()
         if answer.kind == .completed || answer.kind == .walkedAway {
             outcomeMessage = answer.message
             showOutcome = true

@@ -145,13 +145,18 @@ public struct FormationPitchView: View {
     public let players: [Player]
     public let selectedPlayerId: UUID?
     public let onSelect: (Player) -> Void
+    /// Opens a player's profile: a VoiceOver action and a press-and-hold
+    /// menu on every card. nil leaves both out.
+    public let onProfile: ((Player) -> Void)?
 
     public init(
         formation: FormationPreset,
         players: [Player],
         selectedPlayerId: UUID?,
-        onSelect: @escaping (Player) -> Void
+        onSelect: @escaping (Player) -> Void,
+        onProfile: ((Player) -> Void)? = nil
     ) {
+        self.onProfile = onProfile
         self.formation = formation
         self.players = players
         self.selectedPlayerId = selectedPlayerId
@@ -180,6 +185,18 @@ public struct FormationPitchView: View {
                             .accessibilityAddTraits(player.id == selectedPlayerId ? [.isSelected, .isButton] : .isButton)
                             .accessibilityHint("Double tap to select, then double tap another player to swap")
                             .accessibilityAction { onSelect(player) }
+                            .accessibilityActions {
+                                if let onProfile {
+                                    Button("View profile") { onProfile(player) }
+                                }
+                            }
+                            .contextMenu {
+                                if let onProfile {
+                                    Button { onProfile(player) } label: {
+                                        Label("View profile", systemImage: "person.text.rectangle")
+                                    }
+                                }
+                            }
                         }
                     }
                 }
