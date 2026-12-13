@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Clubs go by the names fans use: Bournemouth, Köln, Freiburg, Toronto
+  (not AFC Bournemouth, 1. FC Köln, SC Freiburg, Toronto FC). Existing saves
+  show the short names too.
+
 - Counter-offers only come down: a selling club, agent or your own player
   never names a higher figure than last time (or above the asking price),
   and offering any figure they named is always accepted.

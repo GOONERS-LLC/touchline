@@ -293,7 +293,7 @@ public final class DataLoader {
         }
 
         var club = Club(
-            name: raw.name,
+            name: Club.commonName(raw.name),
             shortName: raw.shortName,
             stadium: raw.stadium,
             stadiumCapacity: raw.stadiumCapacity,
@@ -908,7 +908,7 @@ public final class DataLoader {
             let squad = generateProceduralSquad(targetCount: 22, tier: tier)
             let finances = ClubFinances.defaultFor(tier: tier, reputation: c.rep, capacity: c.cap)
             let club = Club(
-                name: c.name,
+                name: Club.commonName(c.name),
                 shortName: c.short,
                 stadium: c.stadium,
                 stadiumCapacity: c.cap,

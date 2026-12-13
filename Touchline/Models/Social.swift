@@ -129,7 +129,7 @@ extension GameState {
     private func awardPosts() -> [SocialPost] {
         history.awards.suffix(8).compactMap { award -> SocialPost? in
             var rng = SocialRandom(seed: award.id)
-            let clubMatch = clubs.first { $0.name == award.clubName }
+            let clubMatch = clubs.first { $0.name == Club.commonName(award.clubName) }
             let lines = ["Congratulations \(award.playerName), the \(award.award)!",
                          "History made. \(award.playerName) wins the \(award.award)."]
             let likes = 900_000 + rng.next(1_800_000)

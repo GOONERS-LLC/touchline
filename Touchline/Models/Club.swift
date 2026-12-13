@@ -881,7 +881,8 @@ public struct Club: Codable, Identifiable, Hashable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
-        name = try c.decode(String.self, forKey: .name)
+        // Older saves keep "AFC Bournemouth" and the like: shown by the name fans use.
+        name = Club.commonName(try c.decode(String.self, forKey: .name))
         shortName = try c.decode(String.self, forKey: .shortName)
         stadium = try c.decode(String.self, forKey: .stadium)
         stadiumCapacity = try c.decode(Int.self, forKey: .stadiumCapacity)

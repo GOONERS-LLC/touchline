@@ -71,8 +71,10 @@ extension DataLoader {
         for club in clubs where idByName[club.name] == nil {
             idByName[club.name] = club.id
         }
+        // The file uses full names ("1. FC Köln"); clubs go by common ones.
+        func id(_ name: String) -> UUID? { idByName[name] ?? idByName[Club.commonName(name)] }
         return file.rivalries.compactMap { entry in
-            guard let a = idByName[entry.clubA], let b = idByName[entry.clubB], a != b else { return nil }
+            guard let a = id(entry.clubA), let b = id(entry.clubB), a != b else { return nil }
             return Rivalry(clubA: a, clubB: b, name: entry.name, intensity: entry.intensity)
         }
     }
