@@ -3418,13 +3418,13 @@ extension PlayerDetailView {
 
     // MARK: Actions
 
-    @ViewBuilder
     fileprivate func planName(_ player: Player) -> String {
         guard let plan = player.developmentPlan else { return "Balanced" }
         if let target = plan.targetPosition { return "learn \(target.abbreviation)" }
         return plan.focus.rawValue
     }
 
+    @ViewBuilder
     fileprivate func actionsButton(_ player: Player, _ club: Club?) -> some View {
         let mine = isMine(club)
         Menu {
