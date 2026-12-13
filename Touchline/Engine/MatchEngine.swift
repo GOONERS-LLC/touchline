@@ -196,9 +196,18 @@ public struct MatchEngine {
             let formModifier = 1.0 + ((player.averageForm - 6.5) * 0.012)
             var c = min(1.04, max(0.96, formModifier))
             c *= player.morale.performanceMultiplier
-            c *= 0.82 + min(100.0, max(0.0, player.matchFitness)) / 100.0 * 0.18
-            c *= 0.92 + min(100.0, max(0.0, player.sharpness)) / 100.0 * 0.08
+            // Fitness: a player who has not recovered from his last match
+            // starts this one already tired (below), and is a little slower
+            // from the first whistle. Sharpness: match rhythm. A player who
+            // has not played for weeks is up to 15% off his level; one
+            // playing every week is at his best.
+            let fitness = min(100.0, max(0.0, player.matchFitness))
+            c *= 0.90 + fitness / 100.0 * 0.10
+            c *= 0.85 + min(100.0, max(0.0, player.sharpness)) / 100.0 * 0.15
             self.condition = c
+            // Tired legs carry over: 70% fitness starts the match at 21%
+            // fatigue, which costs about 6% of his level and grows as he runs.
+            self.currentFatigue = max(0, 100 - fitness) * 0.7
             presence = player.physicalPresence
             reach = player.keeperReach
             buildPace = player.paceFromBuild
@@ -235,10 +244,13 @@ public struct MatchEngine {
         if slot == primary { return Double(player.overall) }
         let attrs = player.attributes
         let shift = Double(attrs.calculateOverall(for: slot) - attrs.calculateOverall(for: primary))
-        var value = Double(player.overall) + shift
+        let natural = player.canPlay(slot)
+        // A natural position (listed, or its close equivalent) costs him at
+        // most a point or two for the attributes the role asks for.
+        var value = Double(player.overall) + (natural ? max(-2, min(0, shift)) : shift)
         let familiarity: Double
-        if player.positions.contains(slot) {
-            familiarity = 0.985
+        if natural {
+            familiarity = 1.0
         } else if slot == .GK || primary == .GK {
             familiarity = 0.75
         } else if adjacent(primary, slot) {
@@ -649,8 +661,8 @@ public struct MatchEngine {
         var result = makeResult(state, homeClub: homeClub, awayClub: awayClub, config: config, motm: motm?.player.id)
         result.shootout = shootout.map { PenaltyShootout(home: $0.0, away: $0.1) }
 
-        applyMatchToClub(club: &homeClub, players: state.home.allPlayers, opponentGoals: state.away.goals, motmId: motm?.player.id)
-        applyMatchToClub(club: &awayClub, players: state.away.allPlayers, opponentGoals: state.home.goals, motmId: motm?.player.id)
+        applyMatchToClub(club: &homeClub, players: state.home.allPlayers, ownGoals: state.home.goals, opponentGoals: state.away.goals, motmId: motm?.player.id)
+        applyMatchToClub(club: &awayClub, players: state.away.allPlayers, ownGoals: state.away.goals, opponentGoals: state.home.goals, motmId: motm?.player.id)
         homeClub.seasonResults.append(result)
         awayClub.seasonResults.append(result)
         return (result, nil)
@@ -1197,8 +1209,19 @@ public struct MatchEngine {
         func marginModifier(attackerIsHome: Bool, att: Setup, def: Setup) -> Double {
             let lead = attackerIsHome ? state.home.goals - state.away.goals : state.away.goals - state.home.goals
             guard lead >= 2 else { return 1.0 }
-            let base: Double = lead >= 4 ? 0.5 : lead == 3 ? 0.62 : 0.8
             let gulf = log(max(1, att.attack * 0.6 + att.midfield * 0.4) / max(1, def.defence * 0.7 + def.midfield * 0.3))
+            // A side down to eight men or fewer can be taken apart by anyone.
+            let defendersLeft = (attackerIsHome ? state.away : state.home).active.reduce(0) { $0 + ($1.isOnPitch ? 1 : 0) }
+            if defendersLeft <= 8 { return 1.0 }
+            // Evenly matched sides (Liverpool and Manchester City) do not
+            // thrash each other: once one leads by three, it sees the game
+            // out, and the other keeps its shape. Blow-outs need a real gulf
+            // in quality or a side that has lost players.
+            if gulf < 0.12 {
+                let even: Double = lead >= 4 ? 0.12 : lead == 3 ? 0.35 : 0.75
+                return defendersLeft <= 9 ? min(1.0, even * 1.6) : even
+            }
+            let base: Double = lead >= 4 ? 0.5 : lead == 3 ? 0.62 : 0.8
             let relief = min(1.0, max(0.0, (gulf - 0.1) / 0.3))
             return base + (1.0 - base) * relief * 0.6
         }
@@ -2282,7 +2305,8 @@ public struct MatchEngine {
 
     // MARK: - Post-Match Club State Synchronization
 
-    private static func applyMatchToClub(club: inout Club, players: [ActiveMatchPlayer], opponentGoals: Int, motmId: UUID?) {
+    private static func applyMatchToClub(club: inout Club, players: [ActiveMatchPlayer], ownGoals: Int, opponentGoals: Int, motmId: UUID?) {
+        var bonusesPaid = 0
         for ap in players {
             guard var p = club.player(withId: ap.player.id) else { continue }
             p.recordMatch(
@@ -2300,12 +2324,23 @@ public struct MatchEngine {
                     : 0,
                 isMotm: p.id == motmId,
                 redCardBan: ap.redCardBan,
-                matchFatigue: ap.currentFatigue
+                // Only what this match took out of him: the tiredness he
+                // brought into it is already off his fitness.
+                matchFatigue: max(0, ap.currentFatigue - max(0, 100 - min(100, ap.player.matchFitness)) * 0.7)
             )
             if let inj = ap.player.injury {
                 p.injury = inj
             }
+            // Half a match or more in a position he doesn't know teaches him it.
+            if ap.minutesPlayed >= 45 {
+                p.gainPositionExperience(ap.slot, points: 1)
+            }
+            bonusesPaid += club.bonusesOwed(minutes: ap.minutesPlayed, goals: ap.goals, assists: ap.assists,
+                                            cleanSheet: opponentGoals == 0 && ap.minutesPlayed >= 60,
+                                            won: ownGoals > opponentGoals, contract: p.contract)
             club.updatePlayer(p)
         }
+        // Contract bonuses come out of the bank after the match.
+        club.finances.balance -= bonusesPaid
     }
 }

@@ -54,6 +54,9 @@ public final class CrowdAtmosphere {
     public static let volumeKey = "tlCrowdVolume"
 
     private var bed: AVAudioPlayer?
+    /// The bed fading out after the full-time whistle, kept so leaving the
+    /// screen can cut it straight away.
+    private var fadingBed: AVAudioPlayer?
     private var reactions: [AVAudioPlayer] = []
     /// Ready-made players for each reaction clip, reused instead of decoding
     /// a fresh one for every kick, whistle and cheer (that stalled the main
@@ -147,13 +150,22 @@ public final class CrowdAtmosphere {
     public func resume() { if enabled { bed?.play() } }
 
     public func stopMatch() {
+        silenceAll()
+    }
+
+    /// Cuts every crowd sound at once: the bed, a bed still fading after the
+    /// full-time whistle, every reaction and the result verdict. Bumping the
+    /// generation cancels reactions that are still scheduled. Called when
+    /// the player leaves the live match or the full-time screens.
+    public func silenceAll() {
         matchGeneration += 1
-        bed?.setVolume(0, fadeDuration: 0.6)
-        let old = bed
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { old?.stop() }
+        bed?.stop()
         bed = nil
+        fadingBed?.stop()
+        fadingBed = nil
         reactions.forEach { $0.stop() }
         reactions.removeAll()
+        for players in pool.values { players.forEach { $0.stop() } }
     }
 
     /// The full-time whistle, then the crowd fades. The verdict on the result
@@ -162,7 +174,11 @@ public final class CrowdAtmosphere {
         play(.whistleLong, volume: 1)
         let bed = self.bed
         bed?.setVolume(0, fadeDuration: 3)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) { bed?.stop() }
+        fadingBed = bed
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) { [weak self] in
+            bed?.stop()
+            if let self, self.fadingBed === bed { self.fadingBed = nil }
+        }
         self.bed = nil
     }
 

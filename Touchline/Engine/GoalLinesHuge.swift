@@ -27,6 +27,27 @@ enum GoalLinesHuge {
         }
         guard Double.random(in: 0..<1) < 0.4 else { return "" }
         let c = club.name, o = opponent.name
+        // Headers, tap-ins and cut-backs come from a ball out wide, so their
+        // opener must put the ball out wide: a one-two on the edge of the box
+        // cannot end in a header from a cross.
+        switch type {
+        case .toweringHeader, .tapIn, .cutback, .nearPostFinish:
+            return [
+                "A switch of play from left to right opens everything up. ",
+                "A diagonal ball finds a winger in acres of space. ",
+                "\(c) work it down the flank and win a yard on the outside. ",
+                "The full-back overlaps and \(o) are stretched. ",
+                "\(c) win it back high up the pitch and get it wide quickly. "
+            ].randomElement()!
+        case .goalmouthScramble, .reboundAfterSpill:
+            return [
+                "A clearance is headed straight back into the danger area. ",
+                "A second ball drops kindly for \(c) after an aerial duel. ",
+                "A loose touch from one \(o) defender and \(c) pounce. "
+            ].randomElement()!
+        default:
+            break
+        }
         return [
             "\(c) win it back high up the pitch. ",
             "The keeper rolls it out and \(c) play through the lines. ",

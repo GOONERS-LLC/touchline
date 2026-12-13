@@ -56,7 +56,12 @@ public struct Player: Codable, Identifiable, Hashable {
 
     // Season-by-season record (newest last); kept for notable players.
     public var careerLog: [PlayerSeasonLine]?
-    
+
+    // The manager's development plan (nil = balanced training).
+    public var developmentPlan: DevelopmentPlan?
+    // Progress towards learning new positions, by position raw value.
+    public var positionTraining: [String: Int]?
+
     // MARK: - Initializer
     
     public init(
@@ -267,7 +272,8 @@ public struct Player: Codable, Identifiable, Hashable {
             fatigueLoss = (Double(minutes) / 90.0) * (30.0 - (staminaFactor * 12.0))
         }
         matchFitness = max(0.0, matchFitness - fatigueLoss)
-        sharpness = min(100.0, sharpness + (Double(minutes) / 90.0) * 8.0)
+        // Match rhythm: a full ninety is worth about two weeks of training.
+        sharpness = min(100.0, sharpness + (Double(minutes) / 90.0) * 12.0)
         
         // Disciplinary tracking
         if yellowCard {
@@ -310,7 +316,9 @@ public struct Player: Codable, Identifiable, Hashable {
             let perDay = 3.5 + Double(attributes.stamina) * 0.025
             matchFitness = min(100.0, matchFitness + perDay * Double(days))
         }
-        sharpness = max(30.0, sharpness - 0.35 * Double(days))
+        // Out of the side he loses his edge: about 5 points a week, down to
+        // 25% after a long spell out.
+        sharpness = max(25.0, sharpness - 0.7 * Double(days))
     }
     
     public mutating func recoverFitness(amount: Double) {
@@ -911,7 +919,9 @@ public struct Contract: Codable, Hashable {
     /// obligation with the player rather than a separate transfer agreement.
     public var formerClubId: UUID?
     public var signingDate: String        // "YYYY-MM"
-    
+    /// Performance bonuses, paid after each match (nil for none).
+    public var bonuses: [ContractBonus]?
+
     public init(
         wage: Int,
         yearsRemaining: Int,

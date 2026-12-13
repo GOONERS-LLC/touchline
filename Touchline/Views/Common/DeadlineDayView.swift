@@ -67,6 +67,21 @@ struct DeadlineDayView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .gfCard()
                     }
+                }
+
+                // Bids for your players, answerable right here, and the inbox
+                // (where the full bid, with Counter, is waiting) one tap away.
+                if gameState.gameMode == .manageClub {
+                    NavigationLink {
+                        MailboxView()
+                    } label: {
+                        Text(gameState.unreadMailCount > 0 ? "Inbox (\(gameState.unreadMailCount) unread)" : "Inbox")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.gfOutline)
+                    .accessibilityHint("Opens your messages, including bids for your players")
+                }
+                Group {
                     ForEach(gameState.ownerLiveIncomingBids) { offer in
                         let playerName = gameState.userClub?.players.first(where: { $0.id == offer.playerId })?.fullName ?? "Player"
                         let bidderName = gameState.club(withId: offer.toClubId)?.name ?? "Another club"

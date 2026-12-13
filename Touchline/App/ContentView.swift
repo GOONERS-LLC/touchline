@@ -258,7 +258,9 @@ public struct MainMenuView: View {
                         .buttonStyle(.gfPrimary)
                         .accessibilityLabel("Continue career\(gameState.userClub.map { " with \($0.name)" } ?? " in the job market")")
                     }
-                    ForEach(GameMode.allCases) { mode in
+                    // Owner mode is folded into manager mode: stadium, tickets and
+                    // facilities are on the Finances screen. Old owner saves still load.
+                    ForEach([GameMode.manageClub]) { mode in
                         Button {
                             startMode(mode)
                         } label: {
@@ -465,8 +467,8 @@ public struct JobOffersView: View {
         }
         .toolbar {
             if !fromManagerHub {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { gameState.currentScreen = .dashboard }
+                ToolbarItem(placement: .topBarLeading) {
+                    HomeBackButton()
                         .accessibilityLabel("Close job offers")
                 }
             }
@@ -572,10 +574,15 @@ public struct ManagerProfileView: View {
                 .accessibilityFocused($profileFocused)
             }
 
-            Section(header: Text("Reputation")) {
+            Section(header: Text("Reputation"),
+                    footer: Text("Reputation decides which clubs and countries offer you a job, how far selling clubs, agents and your own players come down in talks, and how patient the board is after defeats. It rises most when you beat expectations: winning a league with a side picked to go down is worth far more than winning it with the favourites.")) {
                 LabeledContent("Rating", value: "\(gameState.manager.reputation) out of 100")
                 ProgressView(value: Double(gameState.manager.reputation), total: 100)
                     .accessibilityHidden(true)
+                LabeledContent("Standing", value: gameState.managerPull >= 0.4 ? "Big name: players want to join"
+                               : gameState.managerPull >= 0.1 ? "Respected"
+                               : gameState.managerPull > -0.3 ? "Proving yourself"
+                               : "Unknown: agents drive a hard bargain")
             }
 
             Section(header: Text("Coaching Attributes")) {
@@ -653,8 +660,8 @@ public struct ManagerProfileView: View {
         }
         .toolbar {
             if !fromManagerHub {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { gameState.currentScreen = .dashboard }
+                ToolbarItem(placement: .topBarLeading) {
+                    HomeBackButton()
                         .accessibilityLabel("Close profile")
                 }
             }
@@ -1472,8 +1479,8 @@ public struct TrainingView: View {
         .navigationTitle("Training Ground")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Done") { gameState.currentScreen = .dashboard }
+            ToolbarItem(placement: .topBarLeading) {
+                HomeBackButton()
                     .accessibilityLabel("Close training and return to manager home")
             }
         }
@@ -2811,6 +2818,7 @@ public struct PlayerDetailView: View {
     @Environment(GameState.self) private var gameState
     public let playerId: UUID
     @State private var showingRenewal = false
+    @State private var showingPlan = false
     @State private var confirmingRelease = false
     @State private var releaseMessage: String?
     @State private var showingNegotiation = false
@@ -2871,6 +2879,9 @@ public struct PlayerDetailView: View {
         }
         .sheet(isPresented: $showingRenewal) {
             ContractRenewalView(playerId: playerId)
+        }
+        .sheet(isPresented: $showingPlan) {
+            NavigationStack { DevelopmentPlanView(playerId: playerId) }
         }
         .sheet(isPresented: $showingNegotiation) {
             NavigationStack {
@@ -3151,7 +3162,7 @@ extension PlayerDetailView {
                     HStack(spacing: 8) {
                         ForEach(row, id: \.self) { pos in
                             let rating = player.roleRating(at: pos)
-                            let natural = player.positions.contains(pos)
+                            let natural = player.canPlay(pos)
                             Text("\(pos.abbreviation) \(rating)")
                                 .font(.gfLabel(13).monospacedDigit())
                                 .foregroundStyle(natural ? Color.gfNight : Color.white.opacity(rating >= player.overall - 6 ? 0.95 : 0.55))
@@ -3408,6 +3419,12 @@ extension PlayerDetailView {
     // MARK: Actions
 
     @ViewBuilder
+    fileprivate func planName(_ player: Player) -> String {
+        guard let plan = player.developmentPlan else { return "Balanced" }
+        if let target = plan.targetPosition { return "learn \(target.abbreviation)" }
+        return plan.focus.rawValue
+    }
+
     fileprivate func actionsButton(_ player: Player, _ club: Club?) -> some View {
         let mine = isMine(club)
         Menu {
@@ -3422,6 +3439,10 @@ extension PlayerDetailView {
             }
             if mine && !player.isOnLoan {
                 Button { showingRenewal = true } label: { Label("Renew contract", systemImage: "square.and.pencil") }
+                Button { showingPlan = true } label: {
+                    Label("Development plan: \(planName(player))",
+                          systemImage: "chart.line.uptrend.xyaxis")
+                }
                 if gameState.gameMode == .manageClub {
                     Button { gameState.setTransferStatus(playerId: player.id, to: player.transferStatus == .transferListed ? .available : .transferListed) } label: {
                         Label(player.transferStatus == .transferListed ? "Remove from transfer list" : "Transfer list", systemImage: "tag")
@@ -3591,6 +3612,7 @@ public struct ContractRenewalView: View {
     @State private var years = 3
     @State private var signingBonus: Double = 0
     @State private var primed = false
+    @State private var bonusAmounts: [BonusKind: Double] = [:]
     @State private var outcomeMessage: String?
     @State private var showOutcome = false
     @State private var acceptedOffer = false
@@ -3633,7 +3655,8 @@ public struct ContractRenewalView: View {
             guard !primed, let player = lookup?.player else { return }
             primed = true
             wage = Double(gameState.contractRenewalWage(for: player))
-            years = min(5, max(2, (player.contract?.yearsRemaining ?? 1) + 1))
+            years = min(8, max(2, (player.contract?.yearsRemaining ?? 1) + 1))
+            for b in player.contract?.bonuses ?? [] { bonusAmounts[b.kind] = Double(b.amount) }
         }
     }
 
@@ -3666,11 +3689,11 @@ public struct ContractRenewalView: View {
 
             VStack(spacing: 10) {
                 Text("WEEKLY WAGE").font(.gfLabel(14))
-                GFValueStepper(value: $wage, step: wageStep(demand), range: wageRange(player: player, demand: demand),
-                               label: "Weekly wage") { "\(Player.formatCurrency(Int($0)))/w" }
+                GFValueSlider(value: $wage, step: wageStep(demand), range: wageRange(player: player, demand: demand),
+                              label: "Weekly wage") { "\(Player.formatCurrency(Int($0)))/w" }
                 Text("CONTRACT").font(.gfLabel(14))
                 GFValueStepper(value: Binding(get: { Double(years) }, set: { years = Int($0) }),
-                               step: 1, range: 1...5, label: "Contract length") {
+                               step: 1, range: 1...8, label: "Contract length") {
                     "\(Int($0)) YEAR\(Int($0) == 1 ? "" : "S")"
                 }
                 Text("SIGNING-ON BONUS").font(.gfLabel(14))
@@ -3678,6 +3701,7 @@ public struct ContractRenewalView: View {
                                range: 0...max(100_000, Double(demand) * 52), label: "Signing-on bonus") {
                     Int($0) == 0 ? "NONE" : Player.formatCurrency(Int($0))
                 }
+                BonusPicker(player: player, wage: Int(wage), club: gameState.userClub, amounts: $bonusAmounts)
                 Text("A bonus is paid now and lets you offer a lower wage. Happy players, squad players and veterans offered security will take less than they ask.")
                     .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 if let user = gameState.userClub {
@@ -3686,6 +3710,17 @@ public struct ContractRenewalView: View {
                 }
             }
             .gfCard(padding: 14)
+
+            // His answer next to the buttons, so an offer never looks ignored.
+            if let answer = lastAnswer, !answer.accepted {
+                Label(answer.message, systemImage: "arrow.left.arrow.right.circle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.gfNavy))
+                    .accessibilityHidden(true)   // already announced
+            }
 
             if let counter = lastAnswer?.demandedWage, lastAnswer?.accepted == false {
                 Button("Accept \(Player.formatCurrency(counter))/w") {
@@ -3740,7 +3775,7 @@ public struct ContractRenewalView: View {
     private func submit() {
         guard let player = lookup?.player else { return }
         let result = gameState.renewContract(playerId: player.id, wage: Int(wage), years: years,
-                                             signingBonus: Int(signingBonus))
+                                             signingBonus: Int(signingBonus), bonuses: bonusAmounts.contractBonuses)
         acceptedOffer = result.accepted
         lastAnswer = result
         if result.accepted {
@@ -4221,6 +4256,11 @@ public struct FinancesView: View {
             if let club = gameState.userClub {
                 let f = club.finances
 
+                Section(header: Text("Club Reputation"),
+                        footer: Text("Reputation sets the club's income (sponsors, merchandise and TV share), how full the ground is and what tickets cost, who will sign: stars will not drop to a much smaller club, and players at bigger clubs want more money to join. It also sets the board's target for the season, since a bigger club is expected to finish higher. It rises when you finish above where the club is expected to, win trophies and go far in Europe, and falls when you finish below.")) {
+                    row("Reputation", "\(club.reputation) of 100 · \(StatureWords.club(club.reputation))")
+                }
+
                 if let flow = gameState.weeklyCashFlow {
                     Section(header: Text("This Week's Money"), footer: Text(flow.advice)) {
                         row("Income", Player.formatCurrency(flow.income) + "/w", spoken: Player.spokenCurrency(flow.income) + " per week")
@@ -4246,19 +4286,42 @@ public struct FinancesView: View {
                     row("Merchandise", Player.formatCurrency(f.merchandiseIncome))
                 }
 
-                Section(header: Text("Matchday Economics")) {
-                    row("Stadium Capacity", "\(club.stadiumCapacity.formatted())")
-                    row("Average Ticket Price", Player.formatCurrency(f.averageTicketPrice))
-                    row("Typical Attendance", "\(Int(Double(club.stadiumCapacity) * f.averageAttendancePct).formatted()) (\(Int(f.averageAttendancePct * 100))%)")
-                    Text("Gate receipts and hospitality are banked after each home match, scaled by the calibre of the visiting side.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                Section(header: Text("Tickets"),
+                        footer: Text("Dearer tickets earn more per seat but leave seats empty. Cheaper tickets fill the ground and earn less per fan.")) {
+                    row("Ticket Price", Player.formatCurrency(f.effectiveTicketPrice))
+                    Stepper(value: Binding(get: { Int((f.ticketPricing * 100).rounded()) },
+                                           set: { setTicketPricing(Double($0) / 100) }),
+                            in: 60...160, step: 5) {
+                        Text("\(Int((f.ticketPricing * 100).rounded()))% of the usual price")
+                    }
+                    .accessibilityLabel("Ticket pricing")
+                    .accessibilityValue("\(Int((f.ticketPricing * 100).rounded())) percent of the usual price, \(Player.spokenCurrency(f.effectiveTicketPrice))")
+                    let crowd = f.expectedAttendance(opponentReputation: 60)
+                    row("Expected Attendance", "\(crowd.formatted()) (\(Int(Double(crowd) / Double(max(1, club.stadiumCapacity)) * 100))%)")
+                    row("Gate Per Home Match", Player.formatCurrency(f.matchdayRevenue(opponentReputation: 60)),
+                        spoken: Player.spokenCurrency(f.matchdayRevenue(opponentReputation: 60)))
                 }
 
-                Section(header: Text("Squad & Facilities")) {
+                Section(header: Text("Stadium"),
+                        footer: Text("Adds about 15% more seats at roughly £10,000 a seat, paid from the bank balance.")) {
+                    row("Ground", club.stadium)
+                    row("Capacity", club.stadiumCapacity.formatted())
+                    Button("Expand for \(Player.formatCurrency(club.stadiumExpansionCost))") { expandStadium() }
+                        .disabled(f.balance < club.stadiumExpansionCost)
+                }
+
+                Section(header: Text("Facilities"),
+                        footer: Text("Running costs: \(Player.formatCurrency(club.weeklyFacilityUpkeep))/w. Upgrades are paid from the bank balance.")) {
+                    NavigationLink { OwnerFacilityView(area: .training) } label: {
+                        row("Training Ground", "\(club.trainingFacilityLevel) / 5")
+                    }
+                    NavigationLink { OwnerFacilityView(area: .academy) } label: {
+                        row("Youth Academy", "\(club.youthAcademyLevel) / 5")
+                    }
+                    NavigationLink { OwnerFacilityView(area: .medical) } label: {
+                        row("Medical Centre", "\(club.medicalFacilityLevel) / 5")
+                    }
                     row("Squad Size", "\(club.players.count)")
-                    row("Academy Level", "\(club.youthAcademyLevel) / 5")
-                    row("Training Ground", "\(club.trainingFacilityLevel) / 5")
                 }
             } else {
                 Text("Take charge of a club to view its finances.")
@@ -4269,8 +4332,8 @@ public struct FinancesView: View {
         .navigationTitle("Finances")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Done") { gameState.currentScreen = .dashboard }
+            ToolbarItem(placement: .topBarLeading) {
+                HomeBackButton()
                     .accessibilityLabel("Close finances")
             }
         }
@@ -4284,6 +4347,20 @@ public struct FinancesView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(label) \(spoken ?? value)")
+    }
+
+    private func setTicketPricing(_ value: Double) {
+        guard let idx = gameState.clubs.firstIndex(where: { $0.isUserClub }) else { return }
+        gameState.clubs[idx].finances.ticketPricing = max(0.6, min(1.6, value))
+    }
+
+    private func expandStadium() {
+        guard let idx = gameState.clubs.firstIndex(where: { $0.isUserClub }) else { return }
+        if gameState.clubs[idx].expandStadium() {
+            try? SaveManager.shared.autoSave(gameState: gameState)
+            UIAccessibility.post(notification: .announcement,
+                                 argument: "Capacity is now \(gameState.clubs[idx].stadiumCapacity.formatted()).")
+        }
     }
 }
 
@@ -4309,6 +4386,7 @@ public struct NegotiationView: View {
     @State private var wage: Double = 1_000
     @State private var contractYears = 3
     @State private var signingBonus: Double = 0
+    @State private var bonusAmounts: [BonusKind: Double] = [:]
 
     /// The other side's latest answer.
     @State private var reply: NegotiationReply?
@@ -4482,6 +4560,23 @@ public struct NegotiationView: View {
                         .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
 
+                // Their answer, right by the buttons: the message box at the
+                // top is off screen once you have scrolled down to offer.
+                if let reply {
+                    Label(reply.message, systemImage: reply.kind == .countered ? "arrow.left.arrow.right.circle.fill"
+                          : reply.kind == .feeAgreed || reply.kind == .completed ? "checkmark.circle.fill" : "xmark.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(reply.kind == .feeAgreed || reply.kind == .completed ? Color.gfMint.opacity(0.35)
+                                  : reply.kind == .countered ? Color.gfNavy : Color.lossRed.opacity(0.4)))
+                        .accessibilityHidden(true)   // already announced
+                        .id(reply.message)
+                        .transition(.opacity)
+                }
+
                 // Accept their counter as it stands.
                 if let counter = reply?.counter, reply?.kind == .countered || reply?.kind == .rejected {
                     Button(terms ? "Accept \(Player.formatCurrency(counter))/w" : "Accept \(Player.formatCurrency(counter))") {
@@ -4559,18 +4654,20 @@ public struct NegotiationView: View {
                     .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             Text("WEEKLY WAGE").font(.gfLabel(14))
-            valueStepper(value: $wage, step: max(100, (wage / 20 / 100).rounded() * 100), range: 500...bidWageUpperBound(for: player), label: "Weekly wage") {
+            GFValueSlider(value: $wage, step: max(100, (Double(max(player.wage, 2_000)) / 20 / 100).rounded() * 100),
+                          range: 500...bidWageUpperBound(for: player), label: "Weekly wage") {
                 "\(Player.formatCurrency(Int($0)))/w"
             }
             Text("CONTRACT").font(.gfLabel(14))
             valueStepper(value: Binding(get: { Double(contractYears) }, set: { contractYears = Int($0) }),
-                         step: 1, range: 1...5, label: "Contract length") {
+                         step: 1, range: 1...8, label: "Contract length") {
                 "\(Int($0)) YEAR\(Int($0) == 1 ? "" : "S")"
             }
             Text("SIGNING-ON BONUS").font(.gfLabel(14))
             valueStepper(value: $signingBonus, step: max(10_000, (wage * 4 / 10_000).rounded() * 10_000), range: 0...max(100_000, wage * 52), label: "Signing-on bonus") {
                 Int($0) == 0 ? "NONE" : Player.formatCurrency(Int($0))
             }
+            BonusPicker(player: player, wage: Int(wage), club: gameState.userClub, amounts: $bonusAmounts)
             Text("A bonus is paid now and lets you offer a lower wage.")
                 .font(.caption).foregroundStyle(.secondary)
             if let user = gameState.userClub {
@@ -4661,7 +4758,7 @@ public struct NegotiationView: View {
         let answer: NegotiationReply
         if onTerms(club: club) {
             answer = gameState.negotiatePersonalTerms(playerId: player.id, wage: Int(wage), years: contractYears,
-                                                      signingBonus: Int(signingBonus))
+                                                      signingBonus: Int(signingBonus), bonuses: bonusAmounts.contractBonuses)
         } else {
             answer = gameState.negotiateTransferFee(playerId: player.id, fee: Int(bidFee), installments: installments,
                                                     sellOnPercent: sellOnPercent, addOn: Int(addOn))
@@ -4778,8 +4875,8 @@ public struct EuropeanCompetitionsView: View {
         .navigationTitle("European Competitions")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Done") { gameState.currentScreen = .dashboard }
+            ToolbarItem(placement: .topBarLeading) {
+                HomeBackButton()
                     .accessibilityLabel("Close European Competitions")
             }
         }
@@ -4956,8 +5053,8 @@ public struct NewsFeedView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if gameState.currentScreen == .news {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { gameState.currentScreen = .dashboard }
+                ToolbarItem(placement: .topBarLeading) {
+                    HomeBackButton()
                         .accessibilityLabel("Close news and return to club home")
                 }
             }
@@ -5221,8 +5318,8 @@ public struct InternationalHubView: View {
         .navigationTitle("International")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Done") { gameState.currentScreen = .dashboard }
+            ToolbarItem(placement: .topBarLeading) {
+                HomeBackButton()
                     .accessibilityLabel("Close International")
             }
         }
@@ -5344,8 +5441,8 @@ public struct YouthAcademyView: View {
         .navigationTitle("Youth Academy")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Done") { gameState.currentScreen = .dashboard }
+            ToolbarItem(placement: .topBarLeading) {
+                HomeBackButton()
                     .accessibilityLabel("Close Youth Academy")
             }
         }

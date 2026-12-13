@@ -84,8 +84,18 @@ public struct Commentary {
         // A little extra, now and then: credit for the provider, the keeper's
         // reaction, the celebration.
         var extras: [String] = []
-        if let assister, Double.random(in: 0..<1) < 0.5 {
-            extras.append(CommentaryLines.assistPraise(assister: assister, scorer: scorer).randomElement()!)
+        if let assister, Double.random(in: 0..<1) < 0.5, !CommentaryLines.quiet {
+            if type == .glancingCornerHeader {
+                // A corner was a delivery from the flag: the general praise
+                // talks about passes, one-twos and through balls.
+                let al = assister.lastName
+                extras.append(["What a delivery from \(al).",
+                               "\(al) put that corner on a plate.",
+                               "Pace and whip on \(al)'s corner. Hard to defend.",
+                               "The corner from \(al) was right on the money."].randomElement()!)
+            } else if type != .clinicalPenalty && type != .curlingFreeKick {
+                extras.append(CommentaryLines.assistPraise(assister: assister, scorer: scorer).randomElement()!)
+            }
         }
         if type != .clinicalPenalty && Double.random(in: 0..<1) < 0.3 {
             extras.append(CommentaryLines.keeperReaction(keeper: keeper).randomElement()!)

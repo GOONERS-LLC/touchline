@@ -48,6 +48,9 @@ public struct TransferOffer: Codable, Identifiable, Hashable {
     /// The weekly wage the player first asked for in personal-terms talks;
     /// his counters come down from it. `demandedWage` is his latest figure.
     public var baseWageDemand: Int? = nil
+    /// His latest ask as a whole package: wage plus the weekly worth he puts
+    /// on the bonuses. His counter wage is this less the bonuses offered.
+    public var askPackage: Int? = nil
 
     public init(
         id: UUID = UUID(),
@@ -119,7 +122,7 @@ public struct TransferOffer: Codable, Identifiable, Hashable {
         case id, playerId, fromClubId, toClubId, fee, isLoan, loanWeeks, status
         case offeredWage, contractYears, askingPrice, counterFee, demandedWage
         case isIncoming, negotiationRound, createdDate, weeksUntilResponse
-        case installments, sellOnPercent, sellOnYears, addOnAmount, baseWageDemand
+        case installments, sellOnPercent, sellOnYears, addOnAmount, baseWageDemand, askPackage
     }
 
     public init(from decoder: Decoder) throws {
@@ -146,6 +149,7 @@ public struct TransferOffer: Codable, Identifiable, Hashable {
         sellOnYears = max(0, try c.decodeIfPresent(Int.self, forKey: .sellOnYears) ?? 0)
         addOnAmount = max(0, try c.decodeIfPresent(Int.self, forKey: .addOnAmount) ?? 0)
         baseWageDemand = try c.decodeIfPresent(Int.self, forKey: .baseWageDemand)
+        askPackage = try c.decodeIfPresent(Int.self, forKey: .askPackage)
     }
 }
 

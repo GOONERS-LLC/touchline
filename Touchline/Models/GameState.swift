@@ -1165,6 +1165,11 @@ public final class GameState: Codable {
                 isHomeMatchThisWeek: opponentId != nil,
                 gateReceipts: gate
             )
+            // Your training ground, academy and medical centre cost money to
+            // run every week, more the better they are.
+            if world[clubIdx].isUserClub {
+                world[clubIdx].finances.balance -= world[clubIdx].weeklyFacilityUpkeep
+            }
         }
         clubs = world
         payDueCentralInstalments()
@@ -3435,8 +3440,24 @@ public final class GameState: Codable {
         if let seller = seller, seller.reputation > buyer.reputation {
             demand *= 1.0 + min(0.5, Double(seller.reputation - buyer.reputation) / 120.0)
         }
-        demand *= Double.random(in: 0.95...1.15)
+        demand *= Self.statureWageDiscount(buyer: buyer, seller: seller)
+        demand *= Double.random(in: 0.95...1.1)
         return max(500, Int(demand))
+    }
+
+    /// Players take less to play for a big club. Joining a club with a
+    /// bigger name than his own (or, for a free agent, any club above 60)
+    /// cuts the demand by up to 20%: 1% for every 1.5 points of reputation.
+    static func statureWageDiscount(buyer: Club, seller: Club?) -> Double {
+        let gap = Double(buyer.reputation - (seller?.reputation ?? 60))
+        guard gap > 0 else { return 1 }
+        return 1 - min(0.2, gap / 150)
+    }
+
+    /// A player's pride in playing for the club: up to 15% off a renewal
+    /// at a club with reputation 98, nothing at 60 or below.
+    static func renewalStatureDiscount(reputation: Int) -> Double {
+        1 - min(0.15, Double(max(0, reputation - 60)) / 250)
     }
 
     // MARK: - Contract Renewals
@@ -3457,7 +3478,7 @@ public final class GameState: Codable {
         if (player.contract?.yearsRemaining ?? 1) <= 1 {
             multiplier += 0.03
         }
-        multiplier += Double(max(0, reputation - 60)) / 500.0
+        multiplier *= Self.renewalStatureDiscount(reputation: reputation)
         return max(500, Int(Double(base) * multiplier))
     }
 
@@ -3467,7 +3488,8 @@ public final class GameState: Codable {
     /// less and he counters (coming down a little each round) until he tires
     /// of the talks. A signing-on bonus counts towards what he gets.
     @discardableResult
-    public func renewContract(playerId: UUID, wage: Int, years: Int, signingBonus: Int = 0) -> ContractRenewalResult {
+    public func renewContract(playerId: UUID, wage: Int, years: Int, signingBonus: Int = 0,
+                              bonuses: [ContractBonus] = []) -> ContractRenewalResult {
         guard let clubIdx = clubs.firstIndex(where: { $0.isUserClub }) else {
             return ContractRenewalResult(accepted: false, message: "You do not currently control a club.")
         }
@@ -3475,8 +3497,8 @@ public final class GameState: Codable {
               let currentContract = clubs[clubIdx].players[playerIdx].contract else {
             return ContractRenewalResult(accepted: false, message: "This player is not under contract at your club.")
         }
-        guard wage > 0, years >= 1, years <= 5 else {
-            return ContractRenewalResult(accepted: false, message: "Choose a positive wage and a contract length between one and five years.")
+        guard wage > 0, years >= 1, years <= 8 else {
+            return ContractRenewalResult(accepted: false, message: "Choose a positive wage and a contract length between one and eight years.")
         }
         if let loan = clubs[clubIdx].players[playerIdx].loan {
             return ContractRenewalResult(accepted: false, message: "He is on loan from \(loan.parentClubName); only they can offer him a new contract.")
@@ -3486,7 +3508,12 @@ public final class GameState: Codable {
         let demand = contractRenewalWage(for: player)
         let bonus = max(0, signingBonus)
         let floor = Double(demand) * renewalFlexibility(player: player, club: clubs[clubIdx], years: years)
-        let effective = Double(wage) + Double(bonus) / Double(52 * years) * 0.85
+        let offered = bonuses.filter { $0.amount > 0 }
+        // The signing-on bonus and performance bonuses count towards his
+        // package, and lower the wage he counters with.
+        let extras = Double(bonus) / Double(52 * years) * 0.85
+            + weeklyBonusValue(offered, player: player, wage: wage, at: clubs[clubIdx])
+        let effective = Double(wage) + extras
         if effective < floor {
             var rounds = (renewalRounds[playerId] ?? 0) + 1
             if effective < floor * 0.7 { rounds += 1 }
@@ -3496,10 +3523,13 @@ public final class GameState: Codable {
             // lowball), never below what he would really sign for, and
             // never back up.
             let lastAsk = Double(renewalCounters[playerId] ?? demand)
-            let give = effective < floor * 0.7 ? 0.1 : 0.4
+            let give = effective < floor * 0.7 ? 0.15 : 0.5
             let ask = max(floor, lastAsk - (lastAsk - effective) * give)
-            let counter = min(Int(lastAsk), max(wage + 1, Self.roundedWage(Int(ask.rounded(.up)))))
-            renewalCounters[playerId] = counter
+            // The stored figure is his whole package; the wage asked is
+            // that less the bonuses on the table.
+            let package = min(lastAsk, ask)
+            let counter = max(wage + 1, Self.roundedWage(Int((package - extras).rounded(.up))))
+            renewalCounters[playerId] = Int(package.rounded(.up))
             if rounds > 7 {
                 return ContractRenewalResult(
                     accepted: false,
@@ -3532,6 +3562,7 @@ public final class GameState: Codable {
         updated.wage = wage
         updated.yearsRemaining = years
         updated.signingDate = season.currentDate
+        updated.bonuses = offered.isEmpty ? nil : offered
         clubs[clubIdx].players[playerIdx].contract = updated
         clubs[clubIdx].finances.currentWageBill = clubs[clubIdx].totalWeeklyWageBill
 
@@ -3549,10 +3580,10 @@ public final class GameState: Codable {
     }
 
     /// The wage budget is a recommendation for the user's club, set by its
-    /// stature and income. The board only steps in when a new signing would
-    /// take the bill half as high again; AI clubs stick to the figure.
+    /// stature and income. The board steps in when a new signing would
+    /// take the bill 10% past it; AI clubs stick to the figure.
     func wageCeiling(for club: Club) -> Int {
-        club.isUserClub ? Int(Double(club.finances.wageBudget) * 1.5) : club.finances.wageBudget
+        club.isUserClub ? Int(Double(club.finances.wageBudget) * 1.1) : club.finances.wageBudget
     }
 
     /// Resolves every live transfer negotiation one step: selling clubs evaluate
@@ -4824,7 +4855,13 @@ public final class GameState: Codable {
         } else {
             jobSecurity.gamesWithoutWin += 1
             if !drawn { jobSecurity.underperformingWeeks += 1 }
-            let drop = drawn ? 1 : min(8, 3 + jobSecurity.gamesWithoutWin / 2)
+            var drop = drawn ? 1 : min(8, 3 + jobSecurity.gamesWithoutWin / 2)
+            // A board gives a manager with a big name more rope, and an
+            // unknown less.
+            if !drawn {
+                if managerPull >= 0.4 { drop = max(1, drop - 2) } else if managerPull >= 0.15 { drop = max(1, drop - 1) }
+                else if managerPull <= -0.4 { drop += 1 }
+            }
             jobSecurity.boardConfidence = max(0, jobSecurity.boardConfidence - drop)
         }
         // Only write to the inbox when the board's stance actually changes;
@@ -5390,10 +5427,12 @@ public final class GameState: Codable {
                 let cashRich = clubs[cIdx].finances.balance > OwnerBusiness.annualRevenue(clubs[cIdx].finances)
                 applyWageInflation(clubIdx: cIdx, targetShare: cashRich ? 0.68 : 0.58)
             }
-            clubs[cIdx].ensureWageHeadroom()
+            // The wage budget follows what the club can afford this season,
+            // not whatever the bill has grown to.
+            clubs[cIdx].rebaseWageBudget()
             clubs[cIdx].ensureTacticalIntegrity()
         }
-        
+
         // Youth academy: age and develop existing prospects, then perform a new
         // intake whose size scales with the club's academy level.
         for cIdx in 0..<clubs.count {
@@ -6126,7 +6165,24 @@ public final class GameState: Codable {
                         sender: "Football Analysts"
                     )
                 }
+                let oldRep = clubs[cIdx].reputation
                 clubs[cIdx].reputation = newRep
+                // Sponsors, shirt sales and ticket prices follow the club's
+                // name: commercial income moves by the ratio between the
+                // typical deal for a club of each stature.
+                if newRep != oldRep {
+                    let tier = clubs[cIdx].leagueTier
+                    let cap = clubs[cIdx].stadiumCapacity
+                    let before = ClubFinances.defaultFor(tier: tier, reputation: oldRep, capacity: cap)
+                    let after = ClubFinances.defaultFor(tier: tier, reputation: newRep, capacity: cap)
+                    func ratio(_ a: Int, _ b: Int) -> Double { max(0.7, min(1.4, Double(max(1, b)) / Double(max(1, a)))) }
+                    let sponsor = ratio(before.sponsorshipIncome, after.sponsorshipIncome)
+                    let shirts = ratio(before.merchandiseIncome, after.merchandiseIncome)
+                    let tickets = ratio(before.averageTicketPrice, after.averageTicketPrice)
+                    clubs[cIdx].finances.sponsorshipIncome = Int(Double(clubs[cIdx].finances.sponsorshipIncome) * sponsor)
+                    clubs[cIdx].finances.merchandiseIncome = Int(Double(clubs[cIdx].finances.merchandiseIncome) * shirts)
+                    clubs[cIdx].finances.averageTicketPrice = max(1, Int(Double(clubs[cIdx].finances.averageTicketPrice) * tickets))
+                }
                 let rep = Double(max(20, min(95, newRep)))
                 clubs[cIdx].finances.averageAttendancePct = min(0.98, 0.55 + (rep - 20) / 120.0)
             }
@@ -6867,7 +6923,28 @@ public final class GameState: Codable {
         }
         let current = Double(manager.reputation)
         var delta = worth > current ? (worth - current) / 3 : (worth - current) / 4
-        delta = max(-8, min(12, delta))
+        // Beating expectations counts on top, scaled by the stage: winning
+        // the Premier League with a side picked to go down (Hull, expected
+        // 17th) is a career-making season worth 30 points or more; winning
+        // it with the favourites is worth a few.
+        let overachievement = Double(expected - position) / n          // -1 ... 1
+        let stage = 0.4 + prestige / 160                                  // about 0.6 to 1.0
+        if overachievement > 0 {
+            delta += overachievement * 28 * stage
+        } else {
+            delta += overachievement * 10 * stage
+        }
+        if position == 1 && expected >= 4 {
+            // A title nobody saw coming.
+            delta += Double(min(expected, 18) - 3) * 1.1 * stage
+        }
+        // Relegation with a side expected to stay up hurts most.
+        if nowTier.country == club.leagueTier.country && nowTier.level > club.leagueTier.level && expected < Int(n) - 4 {
+            delta -= 4
+        }
+        // The size of a season's swing grows with how far it beat the odds.
+        let maxRise = 12 + max(0, overachievement) * 30
+        delta = max(-12, min(maxRise, delta))
         return min(100, max(1, Int((current + delta).rounded())))
     }
 

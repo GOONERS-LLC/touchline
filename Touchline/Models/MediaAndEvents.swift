@@ -60,6 +60,20 @@ extension GameState {
         let opponent = clubName(for: opponentId)
         let outcome = result.outcomeLetter(for: uid)
         let derby = rivalry(between: uid, and: opponentId)?.name
+        // Finals and cup ties get questions about the cup, not about points.
+        if fixture.cupRound == "Final" {
+            let won = result.shootout != nil ? result.shootoutWinnerClubId == uid : outcome == "W"
+            return won ? "You've won the \(fixture.competition)! What does this trophy mean to the club?"
+                       : "Beaten in the \(fixture.competition) final by \(opponent). How much does that hurt?"
+        }
+        if fixture.isCupTie || fixture.cupRound != nil {
+            let round = fixture.cupRound.map { " \($0.lowercased())" } ?? ""
+            switch outcome {
+            case "W": return "Past \(opponent) in the \(fixture.competition)\(round). Can you go all the way?"
+            case "L": return "Out of the \(fixture.competition) to \(opponent). How disappointed are you?"
+            default: return "Level with \(opponent) in the \(fixture.competition)\(round). Happy with where the tie stands?"
+            }
+        }
         switch outcome {
         case "W":
             if let derby { return "The \(derby) is yours. What does this win mean to the supporters?" }
@@ -203,7 +217,8 @@ extension GameState {
         let f = club.finances
         let homeGamesPerWeek = 0.5
         let matchday = Int(Double(f.matchdayIncome) * homeGamesPerWeek
-                           * (gameMode == .createClub ? owner.ticketPricing.revenueMultiplier : 1))
+                           * (gameMode == .createClub ? owner.ticketPricing.revenueMultiplier : 1)
+                           * f.ticketPricing * f.pricingDemand)
         let repayments = gameMode == .createClub ? owner.loans.reduce(0) { $0 + min($1.remaining, $1.weeklyRepayment) } : 0
         let remaining = max(0, season.totalMatchWeeks - season.currentWeek + 1)
         let flow = WeeklyCashFlow(
@@ -211,7 +226,7 @@ extension GameState {
             commercial: f.weeklySponsorshipShare + f.weeklyMerchandiseShare,
             matchday: matchday,
             wages: f.currentWageBill,
-            running: f.weeklyOperatingCosts,
+            running: f.weeklyOperatingCosts + club.weeklyFacilityUpkeep,
             loanRepayments: repayments,
             weeksLeft: remaining,
             projectedBalance: 0,

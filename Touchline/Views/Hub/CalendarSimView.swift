@@ -17,7 +17,6 @@ struct CalendarSimView: View {
     @State private var running = false
     @State private var stopFlag: SimStopFlag?
     @State private var simDate: String?
-    @State private var ticker: [String] = []
     @State private var status: String?
     // Off by default: a sim runs straight through unless you ask it to stop.
     @State private var stopForMail = false
@@ -98,13 +97,6 @@ struct CalendarSimView: View {
                 }
             }
 
-            if !ticker.isEmpty {
-                Section(header: Text("Results")) {
-                    ForEach(Array(ticker.prefix(60).enumerated()), id: \.offset) { _, line in
-                        Text(line).font(.subheadline)
-                    }
-                }
-            }
         }
         .stadiumBackground()
         .navigationTitle("Calendar")
@@ -121,7 +113,6 @@ struct CalendarSimView: View {
         guard !running else { return }
         running = true
         status = nil
-        ticker = []
         simDate = nil
         gameState.isSimulatingAhead = true
         let work = gameState.makeSnapshot()
@@ -132,11 +123,8 @@ struct CalendarSimView: View {
         Task {
             let outcome = await Task.detached(priority: .userInitiated) {
                 CalendarSimView.simulate(work, target: target, stopForMail: mail, stopOnDeadline: deadline, flag: flag,
-                                         progress: { date in Task { @MainActor in simDate = date } }) { line in
-                    Task { @MainActor in
-                        ticker.insert(line, at: 0)
-                        if ticker.count > 60 { ticker.removeLast(ticker.count - 60) }
-                    }
+                                         progress: { date in Task { @MainActor in simDate = date } }) { _ in
+                    // Results are not listed here: the Calendar only shows the calendar.
                 }
             }.value
             work.savesDisabled = false

@@ -132,7 +132,10 @@ public struct PostMatchView: View {
             // The crowd's verdict, for live and simulated matches alike; the
             // short tones are kept for when crowd sound is turned off.
             if UserDefaults.standard.bool(forKey: CrowdAtmosphere.enabledKey) {
-                CrowdAtmosphere.shared.resultVerdict(outcome: outcome)
+                // After the live screen has gone and cut its own crowd.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    CrowdAtmosphere.shared.resultVerdict(outcome: outcome)
+                }
             } else {
                 switch outcome {
                 case "W": SoundManager.shared.play(.win, enabled: gameState.soundEnabled)
@@ -656,6 +659,31 @@ public struct PostMatchView: View {
     @ViewBuilder
     private func elsewhereCard(fixture: Fixture) -> some View {
         let others = otherResultsThisWeek(for: fixture)
+        // Your own result first, highlighted, above the rest of the round.
+        if let res = fixture.result,
+           let home = gameState.club(withId: fixture.homeClubId),
+           let away = gameState.club(withId: fixture.awayClubId) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("YOUR RESULT").font(.gfLabel(12)).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                HStack {
+                    Text(home.name)
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    Text(res.scoreLine)
+                        .font(.headline.weight(.heavy).monospacedDigit())
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .background(Color.accentColor.opacity(0.35), in: Capsule())
+                    Text(away.name)
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .gfCard()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Your result: \(home.name) \(res.homeGoals), \(away.name) \(res.awayGoals)")
+        }
         if !others.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Button {
@@ -765,6 +793,8 @@ public struct PostMatchView: View {
             Button {
                 // Forget the finished match so the next match day selects the
                 // next fixture, never this one again.
+                CrowdAtmosphere.shared.silenceAll()
+                SoundManager.shared.stopAll()
                 gameState.closeFinishedMatch()
                 gameState.currentScreen = .dashboard
             } label: {

@@ -1137,13 +1137,13 @@ struct OwnerFacilitiesView: View {
             if let club = gameState.userClub {
                 Section {
                     NavigationLink { OwnerFacilityView(area: .training) } label: {
-                        LabeledContent("Training ground", value: "Level (club.trainingFacilityLevel)")
+                        LabeledContent("Training ground", value: "Level \(club.trainingFacilityLevel)")
                     }
                     NavigationLink { OwnerFacilityView(area: .academy) } label: {
-                        LabeledContent("Youth academy", value: "Level (club.youthAcademyLevel)")
+                        LabeledContent("Youth academy", value: "Level \(club.youthAcademyLevel)")
                     }
                     NavigationLink { OwnerFacilityView(area: .medical) } label: {
-                        LabeledContent("Medical centre", value: "Level (club.medicalFacilityLevel)")
+                        LabeledContent("Medical centre", value: "Level \(club.medicalFacilityLevel)")
                     }
                     NavigationLink { OwnerStadiumView() } label: {
                         LabeledContent("Stadium", value: club.stadiumCapacity.formatted())
@@ -1206,7 +1206,7 @@ struct OwnerFacilityView: View {
         switch area {
         case .training:
             return (club.trainingFacilityLevel, "Pitches, coaching and sports science.", club.trainingUpgradeCost,
-                    club.finances.transferBudget, "transfer budget", { level in
+                    club.finances.balance, "cash", { level in
                         switch level {
                         case ...1: return ["Young players develop slowly"]
                         case 2...3: return ["Standard development"]
@@ -1216,7 +1216,7 @@ struct OwnerFacilityView: View {
                     })
         case .academy:
             return (club.youthAcademyLevel, "Scouting, coaching and housing for teenagers.", club.academyUpgradeCost,
-                    club.finances.transferBudget, "transfer budget", { level in
+                    club.finances.balance, "cash", { level in
                         ["Intake quality: \(["Poor", "Basic", "Decent", "Good", "Excellent"][max(0, min(4, level - 1))])"]
                     })
         case .medical:

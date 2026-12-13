@@ -141,6 +141,9 @@ extension GameState {
         if liveTalksIndex(for: playerId) == nil && talksRecentlyCollapsed(for: playerId) {
             return NegotiationReply(.walkedAway, "Talks for \(player.fullName) broke down recently. \(seller.name) will not reopen them for a few weeks.")
         }
+        if let refusal = refusalToJoin(player: player, buyer: clubs[buyerIdx], seller: seller) {
+            return NegotiationReply(.walkedAway, refusal)
+        }
 
         let parts = max(1, min(4, installments))
         let sellOn = max(0, min(40, sellOnPercent))
@@ -173,6 +176,10 @@ extension GameState {
         if offer.status == .personalTerms {
             return NegotiationReply(.feeAgreed, "The fee is already agreed. Now agree personal terms with \(player.fullName).")
         }
+        // Their last counter was made against your previous structure.
+        let previousParts = offer.installments
+        let previousSellOn = offer.sellOnPercent
+        let previousAddOn = offer.addOnAmount
         offer.fee = fee
         offer.installments = parts
         offer.sellOnPercent = sellOn
@@ -182,10 +189,14 @@ extension GameState {
 
         let asking = Double(max(1, offer.askingPrice))
         let value = bidValue(fee: fee, installments: parts, sellOnPercent: sellOn, addOn: addOn, player: player)
-        // The club will take as little as 85% of its price in the end, but
-        // starts firmer and gives ground a round at a time (3% a round).
-        let floorValue = asking * 0.85
-        let target = max(floorValue, asking * (1.0 - 0.03 * Double(max(0, offer.negotiationRound - 1))))
+        // The club will take as little as about 75% of its price in the end
+        // (less still for a player in the last year of his deal), starts a
+        // little below it and gives real ground every round (6% a round), so
+        // haggling pays. A manager with a big name gets a better hearing.
+        var floorShare = 0.78 - managerPull * 0.06
+        if (player.contract?.yearsRemaining ?? 2) <= 1 { floorShare -= 0.12 }
+        let floorValue = asking * max(0.55, floorShare)
+        let target = max(floorValue, asking * (0.96 - 0.06 * Double(max(0, offer.negotiationRound - 1))))
         let structure = Self.dealStructureText(fee: fee, installments: parts, sellOnPercent: sellOn, addOn: addOn)
 
         if value >= target {
@@ -193,6 +204,7 @@ extension GameState {
             offer.counterFee = nil
             offer.demandedWage = nil
             offer.baseWageDemand = nil
+            offer.askPackage = nil
             // Personal terms are a fresh negotiation with the player.
             offer.negotiationRound = 0
             pendingTransferOffers[idx] = offer
@@ -212,12 +224,20 @@ extension GameState {
         // Their counter meets you part of the way: from their last figure,
         // they come about 40% of the way towards your bid (much less if the
         // bid is insulting), but never below the price they would take.
+        // Their last counter is valued with the sell-on, add-on and
+        // installments it was made against. (Valuing it with your new
+        // sweeteners cancelled them out: adding a sell-on or an add-on
+        // left the counter fee where it was.)
         let perPound = bidValue(fee: 1_000_000, installments: parts, sellOnPercent: sellOn, addOn: 0, player: player) / 1_000_000
-        let lastValue = offer.counterFee.map { Double($0) * perPound + Double(addOn) * 0.5 } ?? asking
-        let movedValue = max(target, lastValue - (lastValue - value) * (insulting ? 0.1 : 0.4))
+        let lastValue = offer.counterFee.map {
+            bidValue(fee: $0, installments: previousParts, sellOnPercent: previousSellOn, addOn: previousAddOn, player: player)
+        } ?? asking
+        let movedValue = max(target, lastValue - (lastValue - value) * (insulting ? 0.15 : 0.5))
         let needed = (movedValue - Double(addOn) * 0.5) / max(0.5, perPound)
         var counter = max(fee + 1, Self.roundedFee(Int(needed.rounded(.up))))
-        if let last = offer.counterFee { counter = min(counter, last) }   // never goes back up
+        // Never asks for more than last time, in this deal's terms.
+        let lastInTheseTerms = (lastValue - Double(addOn) * 0.5) / max(0.5, perPound)
+        if offer.counterFee != nil { counter = min(counter, max(fee + 1, Self.roundedFee(Int(lastInTheseTerms.rounded(.up))))) }
         offer.counterFee = counter
         offer.status = .counterOffer
         pendingTransferOffers[idx] = offer
@@ -245,7 +265,10 @@ extension GameState {
     /// bigger club, being without one, or a long deal for a veteran all make
     /// him more flexible; dropping down a level makes him less so.
     func termsFlexibility(player: Player, buyer: Club, seller: Club?, years: Int) -> Double {
-        var flex = 0.9
+        // Agents open high: there is usually 15-20% to be won in talks.
+        var flex = 0.84
+        // Players want to work for a manager with a name.
+        flex -= managerPull * 0.08
         if let seller {
             let stature = buyer.reputation - seller.reputation
             if stature >= 10 { flex -= 0.06 } else if stature >= 3 { flex -= 0.03 } else if stature <= -10 { flex += 0.05 }
@@ -254,7 +277,43 @@ extension GameState {
         }
         if player.age >= 30 && years >= 3 { flex -= 0.04 }
         if player.age <= 23 && years >= 5 { flex += 0.02 }
-        return max(0.75, min(1.0, flex))
+        return max(0.66, min(1.0, flex))
+    }
+
+    /// Why a player will not consider joining, or nil if he will listen.
+    /// Club reputation decides it: a star does not drop to a much smaller
+    /// club, and a player at a far bigger club will not step down to yours.
+    /// A manager with a big name narrows the gap. Veterans of 33 and over,
+    /// out for one last contract, will listen to anyone.
+    func refusalToJoin(player: Player, buyer: Club, seller: Club?) -> String? {
+        guard player.age < 33 else { return nil }
+        let level = buyer.startingXIAverageOverall
+        let better = Double(player.overall) - level          // how far above your first team he is
+        let pull = managerPull * 8
+        if let seller {
+            let gap = Double(seller.reputation - buyer.reputation)
+            if gap >= 22 + pull && better >= 4 {
+                return "\(player.fullName) is not interested in leaving \(seller.name) for a club of \(buyer.name)'s standing (reputation \(buyer.reputation) against \(seller.reputation))."
+            }
+        }
+        if better >= 14 + pull {
+            return "\(player.fullName) sees himself at a bigger club than \(buyer.name). He is far above your first team and will not discuss a move."
+        }
+        return nil
+    }
+
+    /// How much the manager's name helps, from -1 (an unknown at a club
+    /// bigger than him) to 1 (a famous manager at a club below his level).
+    /// Used by sellers, agents and players in every negotiation.
+    var managerPull: Double {
+        guard gameMode == .manageClub else { return 0 }
+        let rep = Double(manager.reputation)
+        let clubRep = Double(userClub?.reputation ?? 60)
+        // Half from his standing in the game, half from his standing
+        // against the club he manages.
+        let standing = (rep - 50) / 50
+        let relative = (rep - clubRep) / 30
+        return max(-1, min(1, standing * 0.5 + relative * 0.5))
     }
 
     /// Offers a player personal terms. For a player at another club the fee
@@ -263,7 +322,8 @@ extension GameState {
     /// walks away after too many rounds. A signing-on bonus counts towards
     /// what he gets, spread over the contract.
     @discardableResult
-    public func negotiatePersonalTerms(playerId: UUID, wage: Int, years: Int, signingBonus: Int = 0) -> NegotiationReply {
+    public func negotiatePersonalTerms(playerId: UUID, wage: Int, years: Int, signingBonus: Int = 0,
+                                       bonuses: [ContractBonus] = []) -> NegotiationReply {
         guard let uid = userClubId, let buyerIdx = clubs.firstIndex(where: { $0.id == uid }) else {
             return NegotiationReply(.walkedAway, "You do not control a club.")
         }
@@ -274,6 +334,9 @@ extension GameState {
         let sellerIdx = lookup.club.flatMap { c in clubs.firstIndex(where: { $0.id == c.id }) }
         if sellerIdx == buyerIdx {
             return NegotiationReply(.walkedAway, "\(player.fullName) already plays for you.")
+        }
+        if let refusal = refusalToJoin(player: player, buyer: clubs[buyerIdx], seller: sellerIdx.map { clubs[$0] }) {
+            return NegotiationReply(.walkedAway, refusal)
         }
 
         var talks = liveTalksIndex(for: playerId)
@@ -311,9 +374,10 @@ extension GameState {
 
         var offer = pendingTransferOffers[i]
         offer.status = .personalTerms
-        let years = max(1, min(5, years))
+        let years = max(1, min(8, years))
         let wage = max(0, wage)
         let bonus = max(0, signingBonus)
+        let offered = bonuses.filter { $0.amount > 0 }
         let seller = sellerIdx.map { clubs[$0] }
         let demand = offer.baseWageDemand ?? Self.roundedWage(wageDemand(for: player, buyer: clubs[buyerIdx], seller: seller))
         offer.baseWageDemand = demand
@@ -323,7 +387,11 @@ extension GameState {
         offer.weeksUntilResponse = 3
 
         let floor = Double(demand) * termsFlexibility(player: player, buyer: clubs[buyerIdx], seller: seller, years: years)
-        let effective = Double(wage) + Double(bonus) / Double(52 * years) * 0.85
+        // A signing-on bonus and performance bonuses both count towards what
+        // he gets, and both lower the wage he asks for in a counter.
+        let extras = Double(bonus) / Double(52 * years) * 0.85
+            + weeklyBonusValue(offered, player: player, wage: wage, at: clubs[buyerIdx])
+        let effective = Double(wage) + extras
 
         if effective >= floor {
             guard completeSigning(player: player, buyerIdx: buyerIdx, sellerIdx: sellerIdx, fee: offer.fee, wage: wage,
@@ -332,6 +400,9 @@ extension GameState {
                 pendingTransferOffers[i] = offer
                 return NegotiationReply(.rejected, "\(player.fullName) would sign, but the board will not sanction it: the payment due now or the wage bill is more than the club can afford.")
             }
+            if !offered.isEmpty, let p = clubs[buyerIdx].players.firstIndex(where: { $0.id == playerId }) {
+                clubs[buyerIdx].players[p].contract?.bonuses = offered
+            }
             offer.status = .completed
             offer.demandedWage = nil
             offer.weeksUntilResponse = 0
@@ -339,7 +410,10 @@ extension GameState {
             clubs[buyerIdx].ensureTacticalIntegrity()
             let fromText = seller.map { " from \($0.name)" } ?? " on a free transfer"
             let feeText = seller == nil ? "" : " The fee: " + Self.dealStructureText(fee: offer.fee, installments: offer.installments, sellOnPercent: offer.sellOnPercent, addOn: offer.addOnAmount) + "."
-            let bonusText = bonus > 0 ? " plus a \(Player.formatCurrency(bonus)) signing-on bonus" : ""
+            var bonusText = bonus > 0 ? " plus a \(Player.formatCurrency(bonus)) signing-on bonus" : ""
+            if !offered.isEmpty {
+                bonusText += ", with " + offered.map { "\(Player.formatCurrency($0.amount)) \($0.kind.perWhat)" }.joined(separator: ", ")
+            }
             let message = "\(player.fullName) joins\(fromText) on a \(years)-year contract worth \(Player.formatCurrency(wage))/w\(bonusText).\(feeText)"
             addNews(headline: "\(player.fullName) Signs for \(clubs[buyerIdx].name)!", body: message,
                     category: .transfer, sender: "Director of Football")
@@ -356,10 +430,13 @@ extension GameState {
         // He meets you part of the way: from his last figure he comes about
         // 40% of the way towards your offer (much less for a lowball), never
         // below what he would really sign for, and never back up.
-        let lastAsk = Double(offer.demandedWage ?? demand)
-        let give = effective < floor * 0.7 ? 0.1 : 0.4
+        // Worked on the whole package, so bonuses lower the wage he counters with.
+        let lastAsk = Double(offer.askPackage ?? offer.demandedWage ?? demand)
+        let give = effective < floor * 0.7 ? 0.15 : 0.5
         let ask = max(floor, lastAsk - (lastAsk - effective) * give)
-        let counter = min(Int(lastAsk), max(wage + 1, Self.roundedWage(Int(ask.rounded(.up)))))
+        let package = min(lastAsk, ask)
+        let counter = max(wage + 1, Self.roundedWage(Int((package - extras).rounded(.up))))
+        offer.askPackage = Int(package.rounded(.up))
         offer.demandedWage = counter
         pendingTransferOffers[i] = offer
         return NegotiationReply(.countered, "\(player.fullName)'s agent says \(Player.formatCurrency(wage))/w is not enough. He would sign a \(years)-year deal for \(Player.formatCurrency(counter))/w.", counter: counter)
@@ -379,7 +456,7 @@ extension GameState {
     /// less; stars and unhappy players hold out; a player in the last year
     /// of his deal has the upper hand.
     func renewalFlexibility(player: Player, club: Club, years: Int) -> Double {
-        var flex = 0.92
+        var flex = 0.86 - managerPull * 0.05
         switch player.morale {
         case .delighted: flex -= 0.08
         case .happy: flex -= 0.05
@@ -397,7 +474,7 @@ extension GameState {
         if player.age >= 31 && years >= 2 { flex -= 0.04 }
         if player.age >= 33 { flex -= 0.04 }
         if (player.contract?.yearsRemaining ?? 1) <= 1 { flex += 0.03 }
-        return max(0.7, min(1.0, flex))
+        return max(0.64, min(1.0, flex))
     }
 
     /// The lowest weekly wage he will accept on these terms (for the

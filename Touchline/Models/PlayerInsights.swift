@@ -19,7 +19,7 @@ extension Player {
     /// How good he would be in a position: his rating in a natural role,
     /// a little less elsewhere in the same line, and far less out of it.
     public func roleRating(at position: Position) -> Int {
-        if positions.contains(position) { return overall }
+        if canPlay(position) { return overall }
         if primaryPosition == .GK || position == .GK {
             return max(1, overall / 12)
         }

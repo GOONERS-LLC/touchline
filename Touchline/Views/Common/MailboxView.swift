@@ -191,10 +191,8 @@ public struct MailboxView: View {
         .navigationTitle("Messages")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Done") {
-                    gameState.currentScreen = .dashboard
-                }
+            ToolbarItem(placement: .topBarLeading) {
+                HomeBackButton()
                 .accessibilityLabel("Close inbox")
             }
         }
@@ -339,6 +337,7 @@ struct MailRow: View {
     @Environment(GameState.self) private var gameState
     let item: NewsItem
     @State private var negotiatingOfferId: UUID?
+    @State private var showingNegotiation = false
 
     private var linkedOffer: TransferOffer? {
         guard let id = item.transferOfferId else { return nil }
@@ -448,12 +447,19 @@ struct MailRow: View {
                 Button {
                     gameState.markMailRead(id: item.id)
                     gameState.negotiationTargetPlayerId = offer.playerId
-                    gameState.currentScreen = .negotiation
+                    // Over the inbox, so it also works where the inbox is
+                    // itself in a sheet (deadline day).
+                    showingNegotiation = true
                 } label: {
                     Label("Counter", systemImage: "arrow.left.arrow.right")
                         .font(.caption)
                 }
                 .buttonStyle(.bordered)
+                .sheet(isPresented: $showingNegotiation) {
+                    NavigationStack {
+                        NegotiationView(onClose: { showingNegotiation = false })
+                    }
+                }
 
                 Button(role: .destructive) {
                     gameState.withdrawOffer(offerId: offer.id)
@@ -541,10 +547,8 @@ public struct MatchHistoryView: View {
         .navigationTitle("Team Calendar")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Done") {
-                    gameState.currentScreen = .dashboard
-                }
+            ToolbarItem(placement: .topBarLeading) {
+                HomeBackButton()
                 .accessibilityLabel("Close fixtures and results")
             }
         }

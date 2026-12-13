@@ -50,7 +50,7 @@ public struct Club: Codable, Identifiable, Hashable {
     /// Save-format marker for one-off repairs on load. Version 1: wage
     /// budgets already carry the 35% headroom over the wage bill.
     var financesVersion: Int = Club.currentFinancesVersion
-    static let currentFinancesVersion = 2
+    static let currentFinancesVersion = 3
     
     // MARK: - Initializer
     
@@ -199,7 +199,7 @@ public struct Club: Codable, Identifiable, Hashable {
     /// headroom above the bill, so there is real room to sign and renew.
     public mutating func ensureWageHeadroom() {
         finances.currentWageBill = totalWeeklyWageBill
-        let minimum = Int(Double(totalWeeklyWageBill) * 1.35)
+        let minimum = Int(Double(totalWeeklyWageBill) * 1.12)
         if finances.wageBudget < minimum {
             finances.wageBudget = minimum
         }
@@ -247,21 +247,45 @@ public struct Club: Codable, Identifiable, Hashable {
     }
 
     /// Cost to upgrade the youth academy one level.
+    /// Real build costs: a category-one academy (the top level) costs a
+    /// Premier League club £40m to £60m; a lower-league club's basic one a
+    /// few million. Each level costs more than the one before.
     public var academyUpgradeCost: Int {
-        return 1_500_000 * youthAcademyLevel
+        Self.levelCost(youthAcademyLevel, [6_000_000, 15_000_000, 32_000_000, 60_000_000])
     }
 
-    /// Cost to upgrade the training ground one level.
+    /// Cost to upgrade the training ground one level. Modern first-team
+    /// training centres cost £50m (Liverpool's AXA, Tottenham's) to £200m
+    /// (Manchester City's campus).
     public var trainingUpgradeCost: Int {
-        return 2_000_000 * trainingFacilityLevel
+        Self.levelCost(trainingFacilityLevel, [10_000_000, 25_000_000, 55_000_000, 110_000_000])
     }
 
     public var medicalUpgradeCost: Int {
-        return 1_250_000 * medicalFacilityLevel
+        Self.levelCost(medicalFacilityLevel, [3_000_000, 8_000_000, 18_000_000, 35_000_000])
     }
 
+    /// About £10,000 a new seat, as for a modern stand.
     public var stadiumExpansionCost: Int {
-        return max(2_500_000, stadiumCapacity * 700)
+        let seats = max(1_500, Int(Double(stadiumCapacity) * 0.15))
+        return max(15_000_000, seats * 10_000)
+    }
+
+    /// The cost to go from `level` to the next one.
+    private static func levelCost(_ level: Int, _ ladder: [Int]) -> Int {
+        ladder[max(0, min(ladder.count - 1, level - 1))]
+    }
+
+    /// Weekly running costs of the training ground, academy and medical
+    /// centre above the most basic level (which the general running costs
+    /// already cover): coaches, pitches, boarding and upkeep. A top
+    /// academy costs about £12m a season to run.
+    public var weeklyFacilityUpkeep: Int {
+        let training = [0, 10_000, 40_000, 100_000, 200_000]
+        let academy = [0, 10_000, 45_000, 110_000, 230_000]
+        let medical = [0, 4_000, 15_000, 35_000, 70_000]
+        func at(_ list: [Int], _ level: Int) -> Int { list[max(0, min(list.count - 1, level - 1))] }
+        return at(training, trainingFacilityLevel) + at(academy, youthAcademyLevel) + at(medical, medicalFacilityLevel)
     }
 
     /// Owner-only appointment. The fee represents search, signing and contract
@@ -313,8 +337,9 @@ public struct Club: Codable, Identifiable, Hashable {
     /// Upgrades the youth academy a level if affordable.
     @discardableResult
     public mutating func upgradeYouthAcademy() -> Bool {
-        guard youthAcademyLevel < 5, finances.transferBudget >= academyUpgradeCost else { return false }
-        finances.transferBudget -= academyUpgradeCost
+        guard youthAcademyLevel < 5, finances.balance >= academyUpgradeCost else { return false }
+        finances.balance -= academyUpgradeCost
+        finances.transferBudget = min(finances.transferBudget, max(0, finances.balance))
         youthAcademyLevel += 1
         return true
     }
@@ -322,8 +347,9 @@ public struct Club: Codable, Identifiable, Hashable {
     /// Upgrades the training ground a level if affordable.
     @discardableResult
     public mutating func upgradeTrainingGround() -> Bool {
-        guard trainingFacilityLevel < 5, finances.transferBudget >= trainingUpgradeCost else { return false }
-        finances.transferBudget -= trainingUpgradeCost
+        guard trainingFacilityLevel < 5, finances.balance >= trainingUpgradeCost else { return false }
+        finances.balance -= trainingUpgradeCost
+        finances.transferBudget = min(finances.transferBudget, max(0, finances.balance))
         trainingFacilityLevel += 1
         return true
     }
@@ -341,6 +367,7 @@ public struct Club: Codable, Identifiable, Hashable {
         guard finances.balance >= stadiumExpansionCost else { return false }
         finances.balance -= stadiumExpansionCost
         let previous = max(1, stadiumCapacity)
+        finances.transferBudget = min(finances.transferBudget, max(0, finances.balance))
         stadiumCapacity += max(1_500, Int(Double(stadiumCapacity) * 0.15))
         finances.stadiumCapacity = stadiumCapacity
         // More seats sell proportionally more tickets and hospitality.
@@ -521,7 +548,7 @@ public struct Club: Codable, Identifiable, Hashable {
             let recent = p.form.isEmpty ? 6.6 : p.form.reduce(0, +) / Double(p.form.count)
             let formBonus = max(-2, min(2, (recent - 6.6) * 2))
             // A small nudge towards players in their own position.
-            let natural = p.primaryPosition == slot ? 1.5 : (p.positions.contains(slot) ? 0.75 : 0)
+            let natural = p.primaryPosition == slot ? 1.5 : (p.canPlay(slot) ? 0.75 : 0)
             return MatchEngine.rating(of: p, in: slot) - tired + formBonus + natural
         }
         // The best eleven as a whole: the assignment of players to positions
@@ -877,7 +904,20 @@ public struct Club: Codable, Identifiable, Hashable {
         if financesVersion < 2 {
             migrateToRealEconomy()
         }
+        // Version 3 made budgets sustainable: wage budgets inflated by the
+        // old headroom rule come back to what the club can afford.
+        if financesVersion < 3 {
+            rebaseWageBudget()
+        }
         financesVersion = Club.currentFinancesVersion
+    }
+
+    /// Sets the wage budget to what the club can afford, or a little above
+    /// the bill it already pays, whichever is higher.
+    mutating func rebaseWageBudget() {
+        finances.currentWageBill = totalWeeklyWageBill
+        let affordable = ClubFinances.sustainableWageBudget(tier: leagueTier, reputation: reputation, capacity: stadiumCapacity)
+        finances.wageBudget = max(affordable, Int(Double(totalWeeklyWageBill) * 1.08))
     }
 
     private mutating func migrateToRealEconomy() {
@@ -922,6 +962,10 @@ public struct ClubFinances: Codable, Hashable {
     public var averageAttendancePct: Double
     /// Stadium capacity used to model gate receipts.
     public var stadiumCapacity: Int
+    /// The manager's ticket pricing against the club's usual price: 0.7 is
+    /// 30% cheaper, 1.5 is 50% dearer. Dearer tickets earn more per seat but
+    /// leave seats empty; cheaper ones fill the ground and earn less.
+    public var ticketPricing: Double = 1.0
     /// Parachute payments still to come, one per season, after relegation
     /// from a top flight that pays them. The first is being paid this season.
     public var parachutePayments: [Int] = []
@@ -977,8 +1021,20 @@ public struct ClubFinances: Codable, Hashable {
     public func expectedAttendance(opponentReputation: Int) -> Int {
         // A marquee opponent draws a fuller house; a minnow leaves empty seats.
         let glamour = Double(opponentReputation) / 80.0
-        let pct = min(1.0, max(0.35, averageAttendancePct * (0.88 + glamour * 0.24)))
+        let pct = min(1.0, max(0.25, averageAttendancePct * (0.88 + glamour * 0.24) * pricingDemand))
         return Int(Double(stadiumCapacity) * pct)
+    }
+
+    /// How the ticket price moves demand: every 10% dearer loses about 6.5%
+    /// of the crowd, every 10% cheaper brings that many more (up to a full
+    /// ground).
+    public var pricingDemand: Double {
+        max(0.55, min(1.25, 1 - 0.65 * (ticketPricing - 1)))
+    }
+
+    /// The ticket price fans pay after the manager's pricing.
+    public var effectiveTicketPrice: Int {
+        Int((Double(averageTicketPrice) * ticketPricing).rounded())
     }
 
     /// Gate receipts for a single home match (tickets + matchday hospitality).
@@ -987,9 +1043,12 @@ public struct ClubFinances: Codable, Hashable {
     /// (Pricing every seat from capacity used to pay clubs two to four times
     /// their real matchday income, and balances ballooned season after season.)
     public func matchdayRevenue(opponentReputation: Int) -> Int {
-        let typical = Double(max(1, expectedAttendance(opponentReputation: 60)))
+        // The usual crowd at the usual price; the gate moves with the crowd
+        // actually drawn and with what each of them paid.
+        let usualPct = min(1.0, max(0.35, averageAttendancePct * (0.88 + 0.75 * 0.24)))
+        let typical = max(1, Double(stadiumCapacity) * usualPct)
         let crowd = Double(expectedAttendance(opponentReputation: opponentReputation))
-        return Int(Double(matchdayIncome) * crowd / typical)
+        return Int(Double(matchdayIncome) * crowd / typical * ticketPricing)
     }
 
     /// Processes weekly financial ledger: payroll debits and steady
@@ -1008,11 +1067,11 @@ public struct ClubFinances: Codable, Hashable {
     }
 
     /// Non-wage running costs: staff, stadium operations, travel, academy,
-    /// administration. Roughly a third of turnover, as at real clubs; without
-    /// it every club banked huge profits and balances inflated without limit.
+    /// administration: a fifth of turnover. (A third, with wages at the
+    /// budget, left every club losing money week after week.)
     public var weeklyOperatingCosts: Int {
         let annualTurnover = tvIncome + sponsorshipIncome + merchandiseIncome + matchdayIncome * 19
-        return Int(Double(annualTurnover) * 0.33 / 52.0)
+        return Int(Double(annualTurnover) * 0.20 / 52.0)
     }
 
     /// Treasury top-up between seasons: boards reinvest a share of the balance
@@ -1025,7 +1084,10 @@ public struct ClubFinances: Codable, Hashable {
         let fromIncome = Int(Double(tvIncome + sponsorshipIncome) * 0.25)
         let fromCash = max(0, balance) * 3 / 10
         let kitty = max(transferBudget, fromIncome, fromCash)
-        transferBudget = max(0, min(kitty, max(0, balance)))
+        // Ten weeks of wages stay in the bank, so spending the whole kitty
+        // never leaves the club unable to pay its players.
+        let cushion = currentWageBill * 10
+        transferBudget = max(0, min(kitty, balance - cushion))
     }
 
     // MARK: - Realistic baseline from club stature
@@ -1048,19 +1110,27 @@ public struct ClubFinances: Codable, Hashable {
         return max(150_000, Int(Double(turnover) * 0.25))
     }
 
-    /// Wages as a share of turnover that a board will sign off: about two
-    /// thirds in the Premier League, far more in the Championship, where
-    /// owners chase promotion.
+    /// Wages as a share of turnover that a board will sign off. Running
+    /// costs take another 20%, so a club paying this much still keeps 12%
+    /// to 28% of its income for fees. (The old shares, 68% to 90%, with 33%
+    /// running costs, had every club losing money before it signed anyone.)
     static func wageShare(for tier: LeagueTier) -> Double {
         switch (tier.country, tier.level) {
-        case (.england, 1): return 0.68
-        case (.england, 2): return 0.9
-        case (.england, _): return 0.8
-        case (.germany, 1): return 0.58
-        case (.spain, 1): return 0.65
-        case (.france, _): return 0.78
-        default: return 0.68
+        case (.england, 1): return 0.6
+        case (.england, 2): return 0.68
+        case (.england, _): return 0.64
+        case (.germany, 1): return 0.52
+        case (.spain, 1): return 0.56
+        case (.france, _): return 0.62
+        default: return 0.6
         }
+    }
+
+    /// The weekly wage bill this club can carry and still break even after
+    /// running costs and a typical season of transfer spending.
+    public static func sustainableWageBudget(tier: LeagueTier, reputation: Int, capacity: Int) -> Int {
+        let turnover = annualTurnover(reputation: reputation, tier: tier, capacity: capacity)
+        return max(6_000, Int(Double(turnover) * wageShare(for: tier)) / 52)
     }
 
     public static func defaultFor(tier: LeagueTier, reputation: Int = 70, capacity: Int = 25_000) -> ClubFinances {
@@ -1127,6 +1197,7 @@ public struct ClubFinances: Codable, Hashable {
         averageAttendancePct = try c.decodeIfPresent(Double.self, forKey: .averageAttendancePct) ?? 0.8
         stadiumCapacity = try c.decodeIfPresent(Int.self, forKey: .stadiumCapacity) ?? 20_000
         parachutePayments = try c.decodeIfPresent([Int].self, forKey: .parachutePayments) ?? []
+        ticketPricing = try c.decodeIfPresent(Double.self, forKey: .ticketPricing) ?? 1.0
     }
 }
 

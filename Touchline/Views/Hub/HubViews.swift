@@ -15,6 +15,8 @@ import SwiftUI
 /// Adds a "Home" back button and an inline title to a screen opened from a hub.
 struct HubScreenModifier: ViewModifier {
     @Environment(GameState.self) private var gameState
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.isPresented) private var isPresented
     let title: String
 
     func body(content: Content) -> some View {
@@ -22,10 +24,15 @@ struct HubScreenModifier: ViewModifier {
             .stadiumBackground()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(true)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        gameState.currentScreen = .dashboard
+                        // Pushed or shown in a sheet (deadline day): go back
+                        // one step. Otherwise it is a whole screen: go home.
+                        // Setting the screen alone did nothing when it was
+                        // already Home underneath.
+                        if isPresented { dismiss() } else { gameState.currentScreen = .dashboard }
                     } label: {
                         HStack(spacing: 3) {
                             Image(systemName: "chevron.left").accessibilityHidden(true)
@@ -35,6 +42,27 @@ struct HubScreenModifier: ViewModifier {
                     .accessibilityLabel("Back to home")
                 }
             }
+    }
+}
+
+/// The top-left back button of a screen that can be opened two ways: as a
+/// whole screen (it goes Home) or pushed onto a stack or shown in a sheet
+/// (it goes back one step). Pushed screens used to set the screen to Home,
+/// which was already Home underneath, so the button did nothing.
+struct HomeBackButton: View {
+    @Environment(GameState.self) private var gameState
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.isPresented) private var isPresented
+
+    var body: some View {
+        Button {
+            if isPresented { dismiss() } else { gameState.currentScreen = .dashboard }
+        } label: {
+            HStack(spacing: 3) {
+                Image(systemName: "chevron.left").accessibilityHidden(true)
+                Text("Back")
+            }
+        }
     }
 }
 

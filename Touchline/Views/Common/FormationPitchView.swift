@@ -270,7 +270,7 @@ public struct PlayerPitchCard: View {
     }
 
     private var position: Position { slot ?? player.primaryPosition }
-    private var outOfPosition: Bool { !player.positions.contains(position) }
+    private var outOfPosition: Bool { !player.canPlay(position) }
 
     /// Recent form from the last few match ratings: rising, steady or falling.
     private var trend: (icon: String, color: Color, words: String) {

@@ -336,7 +336,8 @@ public final class DataLoader {
             specialties: raw.specialties
         )
         
-        let contractYears = raw.contractYears ?? Int.random(in: 2...4)
+        // Every starting contract runs at least three seasons.
+        let contractYears = max(3, raw.contractYears ?? Int.random(in: 3...5))
         let weeklyWage = raw.wage ?? Player.calculateWage(overall: raw.overall, age: raw.age, tier: tier)
         let contract = Contract(wage: weeklyWage, yearsRemaining: contractYears, signingDate: "2024-07")
         
@@ -642,7 +643,7 @@ public final class DataLoader {
             
             let attrs = generateAttributes(overall: overall, position: pos)
             let weeklyWage = Player.calculateWage(overall: overall, age: age, tier: tier)
-            let contract = Contract(wage: weeklyWage, yearsRemaining: Int.random(in: 1...4))
+            let contract = Contract(wage: weeklyWage, yearsRemaining: Int.random(in: 3...5))
             
             let player = Player(
                 firstName: identity.first,

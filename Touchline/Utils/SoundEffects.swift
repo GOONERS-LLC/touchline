@@ -120,6 +120,11 @@ public final class SoundManager {
         return data
     }
 
+    /// Stops every tone that is still playing.
+    public func stopAll() {
+        players.values.forEach { $0.stop() }
+    }
+
     public func play(_ effect: SoundEffect, enabled: Bool) {
         guard enabled else { return }
         configureAudioSession()

@@ -42,12 +42,17 @@ extension GameState {
     func applyMonthlyTraining() {
         var improved: [String] = []
         var declined: [String] = []
+        var plans: [String] = []
         // A local copy skips change tracking on every player write.
         var world = clubs
         for c in world.indices {
             let level = world[c].trainingFacilityLevel
             let isUsers = world[c].isUserClub
             for p in world[c].players.indices {
+                // The manager's development plans (only his players have them).
+                if isUsers, let note = world[c].players[p].applyDevelopmentPlan(trainingLevel: level) {
+                    plans.append(note)
+                }
                 let change = world[c].players[p].applyMonthlyTraining(trainingLevel: level)
                 guard isUsers, change != 0 else { continue }
                 let player = world[c].players[p]
@@ -56,8 +61,8 @@ extension GameState {
             }
         }
         clubs = world
-        guard !improved.isEmpty || !declined.isEmpty else { return }
-        var lines: [String] = []
+        guard !improved.isEmpty || !declined.isEmpty || !plans.isEmpty else { return }
+        var lines: [String] = plans
         if !improved.isEmpty { lines.append("Improved: " + improved.joined(separator: ", ") + ".") }
         if !declined.isEmpty { lines.append("Gone backwards: " + declined.joined(separator: ", ") + ".") }
         addNews(
@@ -170,7 +175,7 @@ extension GameState {
         case .medical: done = clubs[idx].upgradeMedicalFacilities()
         }
         guard done else {
-            let source = kind == .medical ? "bank balance" : "transfer budget"
+            let source = "bank balance"
             return "The board can't fund it: the \(Player.formatCurrency(cost)) upgrade is more than the \(source) allows."
         }
         seasonLedger?.transfers += cost

@@ -7,6 +7,79 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Clubs no longer slide into debt after a couple of signings. Running costs
+  drop from 33% to 20% of turnover, and wage budgets from 68-90% to 52-68%
+  of it, so a club paying its budget makes money. The board caps a new
+  signing's wages 10% past the budget (was 50%), wage budgets follow what
+  the club can afford each summer, and the transfer kitty always leaves ten
+  weeks of wages in the bank. Older saves get the new budgets once.
+- Players take less to play for a big club: up to 20% off when joining a
+  club with a bigger name, up to 15% off a renewal at a club above 60.
+- Sell-on clauses, add-ons and installments now move the selling club's
+  counter. Signing-on and performance bonuses now lower the wage a player
+  counters with.
+- Performance bonuses: "Add bonuses" on the personal-terms and renewal
+  screens lists the bonuses that suit the player (goals for forwards, clean
+  sheets for keepers and defenders, appearances for youngsters and
+  veterans, assists, wins), each on a slider with a suggested figure and
+  what it should cost a season. They are paid after every match.
+- The wage control is a real slider: drag it, tap plus or minus, or swipe
+  up and down with VoiceOver. Contracts run up to 8 years.
+- Every starting contract in a new game runs at least three seasons.
+
+- A player is no longer "out of position" in any position on his list or
+  its close equivalent (LM and LW, ST and CF, full-back and wing-back, CDM
+  and CM). He plays there at his full rating.
+- Players learn positions: 12 points of experience make a position his.
+  Each match of 45 minutes or more there is worth 1; each month on a
+  "Learn a position" plan is worth 3 (4 with a level 4 or 5 training ground).
+- Development plans, from the Actions menu on your own players: Finishing,
+  Playmaking, Dribbling and pace, Defending, Physical, Aerial, Mental,
+  Goalkeeping, or Learn a position. Each month the plan adds a point to one
+  of its attributes, most often for young players at good training grounds.
+- Club reputation does more: sponsorship, shirt sales and ticket prices now
+  move with it each summer (up to 40% a season), and stars refuse to drop to
+  a much smaller club or to join a side far below their level. The Finances
+  screen explains what reputation does.
+
+- One career mode. Owner mode is gone from the main menu (old owner saves
+  still load). Managers set ticket prices, expand the stadium and upgrade the
+  training ground, academy and medical centre from the Finances screen.
+- Facilities cost what they cost in real life: £10m to £110m a level for a
+  training ground, £6m to £60m for an academy, plus weekly running costs
+  that grow with each level. Upgrades come out of the bank balance.
+- Ticket pricing from 60% to 160% of the usual price: dearer tickets earn
+  more per seat and leave seats empty.
+- Manager reputation scales with the size of the surprise: winning the
+  league with a side expected to go down is worth 30 or more points; winning
+  it with the favourites a few. Reputation now also moves how far sellers,
+  agents and your own players come down in talks, and how patient the board
+  is after defeats. The manager profile explains it.
+- Negotiations give real ground: selling clubs start below their price and
+  drop about 6% a round to around 75% (less for a player in his last year),
+  and agents come halfway each round towards a floor 15% to 30% below their
+  opening demand.
+- Every answer in a negotiation or renewal now shows next to the Offer
+  button, so an offer never looks ignored.
+- Fitness and sharpness matter: a player who has not recovered starts the
+  match tired, and a player out of the side for weeks is up to 15% below
+  his level. Sharpness builds faster with minutes and fades faster without.
+- Evenly matched sides no longer thrash each other unless one is down to
+  eight men; big scores still happen against much weaker teams.
+- Goal commentary matches the goal: headers and tap-ins are built up from
+  wide, and corner goals praise the delivery, not a pass or a one-two.
+- Press conferences after a final are about the trophy (or losing it), with
+  follow-ups on the run, the parade and the scorer. New questions on a lead
+  thrown away, a late goal conceded, a fast start and early substitutions;
+  up to eight questions a conference.
+- The Calendar shows only the calendar while it simulates. The results
+  screen after a match shows your own result at the top.
+- Leaving the match or full-time screen cuts the crowd and result sounds.
+- Deadline day shows bids for your players with Accept and Reject, and opens
+  the inbox; Counter from the inbox works there too.
+- Back buttons sit top left and always go back, including on screens opened
+  from Home (they used to do nothing).
+
 - Real-world money. Every top flight pays its own central TV money and merit
   money, sized from the clubs' published accounts: 12th in the Premier League
   is worth about £24m in merit on top of roughly £106m in central money, not

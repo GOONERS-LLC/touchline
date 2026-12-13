@@ -57,8 +57,8 @@ struct StaffView: View {
         .navigationTitle("Staff")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Done") { gameState.currentScreen = .dashboard }
+            ToolbarItem(placement: .topBarLeading) {
+                HomeBackButton()
             }
         }
         .alert("Staff", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {

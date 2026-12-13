@@ -44,8 +44,8 @@ struct HistoryView: View {
         .navigationTitle("Club History")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Done") { gameState.currentScreen = .dashboard }
+            ToolbarItem(placement: .topBarLeading) {
+                HomeBackButton()
             }
         }
         .onAppear {
