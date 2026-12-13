@@ -199,7 +199,9 @@ extension GameState {
         let target = max(floorValue, asking * (0.96 - 0.06 * Double(max(0, offer.negotiationRound - 1))))
         let structure = Self.dealStructureText(fee: fee, installments: parts, sellOnPercent: sellOn, addOn: addOn)
 
-        if value >= target {
+        // A fee they named stands: offering it is always accepted.
+        let meetsTheirCounter = offer.counterFee.map { fee >= $0 } ?? false
+        if value >= target || meetsTheirCounter {
             offer.status = .personalTerms
             offer.counterFee = nil
             offer.demandedWage = nil
@@ -235,9 +237,10 @@ extension GameState {
         let movedValue = max(target, lastValue - (lastValue - value) * (insulting ? 0.15 : 0.5))
         let needed = (movedValue - Double(addOn) * 0.5) / max(0.5, perPound)
         var counter = max(fee + 1, Self.roundedFee(Int(needed.rounded(.up))))
-        // Never asks for more than last time, in this deal's terms.
-        let lastInTheseTerms = (lastValue - Double(addOn) * 0.5) / max(0.5, perPound)
-        if offer.counterFee != nil { counter = min(counter, max(fee + 1, Self.roundedFee(Int(lastInTheseTerms.rounded(.up))))) }
+        // A counter only ever comes down: never above their last figure or
+        // their asking price.
+        counter = min(counter, offer.askingPrice)
+        if let last = offer.counterFee { counter = min(counter, last) }
         offer.counterFee = counter
         offer.status = .counterOffer
         pendingTransferOffers[idx] = offer
@@ -393,7 +396,9 @@ extension GameState {
             + weeklyBonusValue(offered, player: player, wage: wage, at: clubs[buyerIdx])
         let effective = Double(wage) + extras
 
-        if effective >= floor {
+        // A wage he named stands: offering it is always accepted.
+        let meetsHisCounter = offer.demandedWage.map { wage >= $0 } ?? false
+        if effective >= floor || meetsHisCounter {
             guard completeSigning(player: player, buyerIdx: buyerIdx, sellerIdx: sellerIdx, fee: offer.fee, wage: wage,
                                   years: years, installments: offer.installments, sellOnPercent: offer.sellOnPercent,
                                   addOn: offer.addOnAmount, signingBonus: bonus) else {
@@ -435,7 +440,9 @@ extension GameState {
         let give = effective < floor * 0.7 ? 0.15 : 0.5
         let ask = max(floor, lastAsk - (lastAsk - effective) * give)
         let package = min(lastAsk, ask)
-        let counter = max(wage + 1, Self.roundedWage(Int((package - extras).rounded(.up))))
+        var counter = max(wage + 1, Self.roundedWage(Int((package - extras).rounded(.up))))
+        // Never above the last wage he named: a counter only comes down.
+        if let last = offer.demandedWage { counter = min(counter, last) }
         offer.askPackage = Int(package.rounded(.up))
         offer.demandedWage = counter
         pendingTransferOffers[i] = offer

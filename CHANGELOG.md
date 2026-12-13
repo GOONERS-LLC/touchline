@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Counter-offers only come down: a selling club, agent or your own player
+  never names a higher figure than last time (or above the asking price),
+  and offering any figure they named is always accepted.
+- Stadium expansion has a seats slider (500 seats up to 60% of the ground)
+  with the cost, new capacity and extra gate shown. A new stand costs £2m
+  plus £10,000 a seat in the top flight, £6,500 lower down.
+- Season tickets: set their price on the Finances screen. They go on sale
+  each summer (the money comes in at once); holders fill their seats every
+  home game and only the rest pay at the gate. Cheaper ones sell more.
+
 - VoiceOver: players in the starting eleven have a "View profile" action
   (and a press-and-hold menu), like the bench and reserves.
 - VoiceOver: after an offer, focus moves to the other side's answer, so a

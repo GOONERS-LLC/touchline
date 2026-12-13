@@ -191,34 +191,35 @@ extension GameState {
     // MARK: - Stadium expansion
 
     /// Seats a new stand would add.
-    public var stadiumExpansionSeats: Int {
-        guard let club = userClub else { return 0 }
-        return max(1_500, Int(Double(club.stadiumCapacity) * 0.15))
-    }
+    public var stadiumExpansionSeats: Int { userClub?.defaultExpansionSeats ?? 0 }
 
     /// Roughly how much more each home game would bring in after expanding.
-    public var stadiumExpansionExtraGate: Int {
+    public var stadiumExpansionExtraGate: Int { extraGate(forSeats: stadiumExpansionSeats) }
+
+    /// Roughly how much more each home game would bring in with this many
+    /// more seats, if they fill as the rest of the ground does.
+    public func extraGate(forSeats seats: Int) -> Int {
         guard let club = userClub, club.stadiumCapacity > 0 else { return 0 }
-        return Int(Double(club.finances.matchdayIncome) * Double(stadiumExpansionSeats) / Double(club.stadiumCapacity))
+        return Int(Double(club.finances.matchdayIncome) * Double(seats) / Double(club.stadiumCapacity))
     }
 
     /// The manager asks the board for a new stand: paid from the bank, and
     /// every home game after it earns more. The board won't go into the red
     /// for it, and a club that can't fill its ground won't build more seats.
     @discardableResult
-    public func requestStadiumExpansion() -> String {
+    public func requestStadiumExpansion(seats requested: Int? = nil) -> String {
         guard let idx = clubs.firstIndex(where: { $0.isUserClub }) else { return "You do not have a club." }
         let club = clubs[idx]
-        let cost = club.stadiumExpansionCost
+        let seats = max(0, min(club.maxExpansionSeats, requested ?? club.defaultExpansionSeats))
+        let cost = club.expansionCost(seats: seats)
         if club.finances.averageAttendancePct < 0.75 {
             return "The board say no: the ground is only \(Int(club.finances.averageAttendancePct * 100))% full on average. Fill it first."
         }
         if club.stadiumCapacity >= 120_000 {
             return "The stadium is as big as the board will ever go."
         }
-        let seats = stadiumExpansionSeats
-        let extra = stadiumExpansionExtraGate
-        guard clubs[idx].expandStadium() else {
+        let extra = extraGate(forSeats: seats)
+        guard clubs[idx].expandStadium(seats: seats) else {
             return "The board can't fund it: the \(Player.formatCurrency(cost)) build is more than the bank balance allows."
         }
         addNews(

@@ -216,9 +216,8 @@ extension GameState {
         guard let club = userClub else { return nil }
         let f = club.finances
         let homeGamesPerWeek = 0.5
-        let matchday = Int(Double(f.matchdayIncome) * homeGamesPerWeek
-                           * (gameMode == .createClub ? owner.ticketPricing.revenueMultiplier : 1)
-                           * f.ticketPricing * f.pricingDemand)
+        let matchday = Int(Double(f.matchdayRevenue(opponentReputation: 60)) * homeGamesPerWeek
+                           * (gameMode == .createClub ? owner.ticketPricing.revenueMultiplier : 1))
         let repayments = gameMode == .createClub ? owner.loans.reduce(0) { $0 + min($1.remaining, $1.weeklyRepayment) } : 0
         let remaining = max(0, season.totalMatchWeeks - season.currentWeek + 1)
         let flow = WeeklyCashFlow(

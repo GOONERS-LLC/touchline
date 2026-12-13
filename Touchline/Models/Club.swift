@@ -265,11 +265,25 @@ public struct Club: Codable, Identifiable, Hashable {
         Self.levelCost(medicalFacilityLevel, [3_000_000, 8_000_000, 18_000_000, 35_000_000])
     }
 
-    /// About £10,000 a new seat, as for a modern stand.
-    public var stadiumExpansionCost: Int {
-        let seats = max(1_500, Int(Double(stadiumCapacity) * 0.15))
-        return max(15_000_000, seats * 10_000)
+    /// The default new stand: about 15% more seats.
+    public var defaultExpansionSeats: Int {
+        max(1_500, Int(Double(stadiumCapacity) * 0.15))
     }
+
+    /// The most seats one build can add: 60% of the ground (at least 2,000),
+    /// up to a 120,000 limit.
+    public var maxExpansionSeats: Int {
+        max(0, min(120_000 - stadiumCapacity, max(2_000, Int(Double(stadiumCapacity) * 0.6))))
+    }
+
+    /// A new stand: £2m of groundwork plus about £10,000 a seat in the top
+    /// flight (£6,500 lower down), as for modern stands.
+    public func expansionCost(seats: Int) -> Int {
+        let perSeat = leagueTier.level == 1 ? 10_000 : 6_500
+        return 2_000_000 + max(0, seats) * perSeat
+    }
+
+    public var stadiumExpansionCost: Int { expansionCost(seats: defaultExpansionSeats) }
 
     /// The cost to go from `level` to the next one.
     private static func levelCost(_ level: Int, _ ladder: [Int]) -> Int {
@@ -363,12 +377,14 @@ public struct Club: Codable, Identifiable, Hashable {
     }
 
     @discardableResult
-    public mutating func expandStadium() -> Bool {
-        guard finances.balance >= stadiumExpansionCost else { return false }
-        finances.balance -= stadiumExpansionCost
+    public mutating func expandStadium(seats: Int? = nil) -> Bool {
+        let added = max(0, min(maxExpansionSeats, seats ?? defaultExpansionSeats))
+        let cost = expansionCost(seats: added)
+        guard added > 0, finances.balance >= cost else { return false }
+        finances.balance -= cost
         let previous = max(1, stadiumCapacity)
         finances.transferBudget = min(finances.transferBudget, max(0, finances.balance))
-        stadiumCapacity += max(1_500, Int(Double(stadiumCapacity) * 0.15))
+        stadiumCapacity += added
         finances.stadiumCapacity = stadiumCapacity
         // More seats sell proportionally more tickets and hospitality.
         finances.matchdayIncome = Int(Double(finances.matchdayIncome) * Double(stadiumCapacity) / Double(previous))
@@ -966,6 +982,11 @@ public struct ClubFinances: Codable, Hashable {
     /// 30% cheaper, 1.5 is 50% dearer. Dearer tickets earn more per seat but
     /// leave seats empty; cheaper ones fill the ground and earn less.
     public var ticketPricing: Double = 1.0
+    /// Season ticket pricing against the usual price (0.6 to 1.6).
+    public var seasonTicketPricing: Double = 1.0
+    /// Season tickets sold for this season (nil before the first summer
+    /// sale). Holders come to every home game and pay nothing at the gate.
+    public var seasonTicketsSold: Int? = nil
     /// Parachute payments still to come, one per season, after relegation
     /// from a top flight that pays them. The first is being paid this season.
     public var parachutePayments: [Int] = []
@@ -1022,7 +1043,39 @@ public struct ClubFinances: Codable, Hashable {
         // A marquee opponent draws a fuller house; a minnow leaves empty seats.
         let glamour = Double(opponentReputation) / 80.0
         let pct = min(1.0, max(0.25, averageAttendancePct * (0.88 + glamour * 0.24) * pricingDemand))
-        return Int(Double(stadiumCapacity) * pct)
+        // Season ticket holders come whoever the visitors are.
+        return min(stadiumCapacity, max(seasonTicketsSold ?? 0, Int(Double(stadiumCapacity) * pct)))
+    }
+
+    // MARK: Season tickets
+
+    /// A season ticket: 19 home games at 15% off the usual match price,
+    /// moved by the manager's season ticket pricing.
+    public var seasonTicketPrice: Int {
+        Int(Double(averageTicketPrice) * 19 * 0.85 * seasonTicketPricing)
+    }
+
+    /// How the season ticket price moves sales: every 10% dearer sells
+    /// about 8% fewer, every 10% cheaper about 8% more.
+    public var seasonTicketDemand: Double {
+        max(0.4, min(1.3, 1 - 0.8 * (seasonTicketPricing - 1)))
+    }
+
+    /// Season tickets the club would sell at this price: just over half
+    /// the usual crowd at the usual price, never more than 85% of the seats.
+    public var expectedSeasonTickets: Int {
+        let usual = Double(stadiumCapacity) * min(1.0, max(0.35, averageAttendancePct * 1.06))
+        return Int(min(Double(stadiumCapacity) * 0.85, usual * 0.55 * seasonTicketDemand))
+    }
+
+    /// Sells next season's tickets (each summer): returns the money taken.
+    @discardableResult
+    public mutating func sellSeasonTickets() -> Int {
+        let sold = expectedSeasonTickets
+        seasonTicketsSold = sold
+        let revenue = sold * seasonTicketPrice
+        balance += revenue
+        return revenue
     }
 
     /// How the ticket price moves demand: every 10% dearer loses about 6.5%
@@ -1048,7 +1101,10 @@ public struct ClubFinances: Codable, Hashable {
         let usualPct = min(1.0, max(0.35, averageAttendancePct * (0.88 + 0.75 * 0.24)))
         let typical = max(1, Double(stadiumCapacity) * usualPct)
         let crowd = Double(expectedAttendance(opponentReputation: opponentReputation))
-        return Int(Double(matchdayIncome) * crowd / typical * ticketPricing)
+        let gate = Double(matchdayIncome) * crowd / typical * ticketPricing
+        // Season ticket holders paid in the summer: only the rest pay on the day.
+        let payingShare = max(0.1, 1 - Double(seasonTicketsSold ?? 0) / max(1, crowd))
+        return Int(gate * payingShare)
     }
 
     /// Processes weekly financial ledger: payroll debits and steady
@@ -1198,6 +1254,8 @@ public struct ClubFinances: Codable, Hashable {
         stadiumCapacity = try c.decodeIfPresent(Int.self, forKey: .stadiumCapacity) ?? 20_000
         parachutePayments = try c.decodeIfPresent([Int].self, forKey: .parachutePayments) ?? []
         ticketPricing = try c.decodeIfPresent(Double.self, forKey: .ticketPricing) ?? 1.0
+        seasonTicketPricing = try c.decodeIfPresent(Double.self, forKey: .seasonTicketPricing) ?? 1.0
+        seasonTicketsSold = try c.decodeIfPresent(Int.self, forKey: .seasonTicketsSold)
     }
 }
 

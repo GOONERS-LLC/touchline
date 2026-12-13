@@ -4256,6 +4256,9 @@ public struct SettingsView: View {
 
 public struct FinancesView: View {
     @Environment(GameState.self) private var gameState
+    /// Seats for the planned new stand (0 = the club's default).
+    @State private var newSeats: Double = 0
+    @State private var stadiumMessage: String?
 
     public var body: some View {
         List {
@@ -4308,12 +4311,43 @@ public struct FinancesView: View {
                         spoken: Player.spokenCurrency(f.matchdayRevenue(opponentReputation: 60)))
                 }
 
+                Section(header: Text("Season Tickets"),
+                        footer: Text("Season tickets go on sale each summer for the season ahead. The money comes in at once; holders come to every home game and only the rest pay at the gate. Cheaper season tickets sell more.")) {
+                    row("Season Ticket", Player.formatCurrency(f.seasonTicketPrice))
+                    Stepper(value: Binding(get: { Int((f.seasonTicketPricing * 100).rounded()) },
+                                           set: { setSeasonTicketPricing(Double($0) / 100) }),
+                            in: 60...160, step: 5) {
+                        Text("\(Int((f.seasonTicketPricing * 100).rounded()))% of the usual price")
+                    }
+                    .accessibilityLabel("Season ticket pricing")
+                    .accessibilityValue("\(Int((f.seasonTicketPricing * 100).rounded())) percent of the usual price, \(Player.spokenCurrency(f.seasonTicketPrice))")
+                    row("Expected Sales", f.expectedSeasonTickets.formatted())
+                    row("Expected Income", Player.formatCurrency(f.expectedSeasonTickets * f.seasonTicketPrice),
+                        spoken: Player.spokenCurrency(f.expectedSeasonTickets * f.seasonTicketPrice))
+                    row("Sold This Season", f.seasonTicketsSold.map { $0.formatted() } ?? "None yet")
+                }
+
                 Section(header: Text("Stadium"),
-                        footer: Text("Adds about 15% more seats at roughly £10,000 a seat, paid from the bank balance.")) {
+                        footer: Text("A new stand costs £2m of groundwork plus about \(club.leagueTier.level == 1 ? "£10,000" : "£6,500") a seat, paid from the bank balance. The board only builds when the ground is at least 75% full.")) {
                     row("Ground", club.stadium)
                     row("Capacity", club.stadiumCapacity.formatted())
-                    Button("Expand for \(Player.formatCurrency(club.stadiumExpansionCost))") { expandStadium() }
-                        .disabled(f.balance < club.stadiumExpansionCost)
+                    if club.maxExpansionSeats >= 500 {
+                        let seats = plannedSeats(club)
+                        let cost = club.expansionCost(seats: seats)
+                        GFValueSlider(value: Binding(get: { Double(seats) }, set: { newSeats = $0 }),
+                                      step: 500, range: 500...Double(club.maxExpansionSeats),
+                                      label: "New seats") { "+\(Int($0).formatted()) seats" }
+                            .listRowBackground(Color.gfNavy.opacity(0.6))
+                            .buttonStyle(.borderless)   // keep the row from firing both buttons
+                        row("New Capacity", (club.stadiumCapacity + seats).formatted())
+                        row("Cost", Player.formatCurrency(cost), spoken: Player.spokenCurrency(cost))
+                        row("Extra Per Home Game", Player.formatCurrency(gameState.extraGate(forSeats: seats)))
+                        Button("Build \(seats.formatted()) Seats for \(Player.formatCurrency(cost))") { expandStadium(seats: seats) }
+                            .disabled(f.balance < cost)
+                        if let stadiumMessage {
+                            Text(stadiumMessage).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                 }
 
                 Section(header: Text("Facilities"),
@@ -4360,13 +4394,23 @@ public struct FinancesView: View {
         gameState.clubs[idx].finances.ticketPricing = max(0.6, min(1.6, value))
     }
 
-    private func expandStadium() {
+    private func setSeasonTicketPricing(_ value: Double) {
         guard let idx = gameState.clubs.firstIndex(where: { $0.isUserClub }) else { return }
-        if gameState.clubs[idx].expandStadium() {
-            try? SaveManager.shared.autoSave(gameState: gameState)
-            UIAccessibility.post(notification: .announcement,
-                                 argument: "Capacity is now \(gameState.clubs[idx].stadiumCapacity.formatted()).")
-        }
+        gameState.clubs[idx].finances.seasonTicketPricing = max(0.6, min(1.6, value))
+    }
+
+    /// The seats on the slider, kept to what one build can add.
+    private func plannedSeats(_ club: Club) -> Int {
+        let wanted = newSeats > 0 ? Int(newSeats) : club.defaultExpansionSeats
+        return max(500, min(club.maxExpansionSeats, (wanted / 500) * 500))
+    }
+
+    private func expandStadium(seats: Int) {
+        let message = gameState.requestStadiumExpansion(seats: seats)
+        stadiumMessage = message
+        newSeats = 0
+        try? SaveManager.shared.autoSave(gameState: gameState)
+        UIAccessibility.post(notification: .announcement, argument: message)
     }
 }
 

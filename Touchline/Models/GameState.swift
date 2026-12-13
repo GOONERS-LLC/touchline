@@ -236,6 +236,8 @@ public final class GameState: Codable {
     var renewalRounds: [UUID: Int] = [:]
     /// Each player's latest counter in renewal talks this session.
     var renewalCounters: [UUID: Int] = [:]
+    /// The last wage he named in renewal talks: his next never goes above it.
+    var renewalWageCounters: [UUID: Int] = [:]
 
     /// Where each club and player sits in `clubs`, for fast lookups. Never
     /// saved and never observed. Each entry is checked when used, and the
@@ -3514,7 +3516,9 @@ public final class GameState: Codable {
         let extras = Double(bonus) / Double(52 * years) * 0.85
             + weeklyBonusValue(offered, player: player, wage: wage, at: clubs[clubIdx])
         let effective = Double(wage) + extras
-        if effective < floor {
+        // A wage he named stands: offering it is always accepted.
+        let meetsHisCounter = renewalWageCounters[playerId].map { wage >= $0 } ?? false
+        if effective < floor && !meetsHisCounter {
             var rounds = (renewalRounds[playerId] ?? 0) + 1
             if effective < floor * 0.7 { rounds += 1 }
             renewalRounds[playerId] = rounds
@@ -3528,7 +3532,10 @@ public final class GameState: Codable {
             // The stored figure is his whole package; the wage asked is
             // that less the bonuses on the table.
             let package = min(lastAsk, ask)
-            let counter = max(wage + 1, Self.roundedWage(Int((package - extras).rounded(.up))))
+            // Never above the last wage he named: a counter only comes down.
+            var counter = max(wage + 1, Self.roundedWage(Int((package - extras).rounded(.up))))
+            if let last = renewalWageCounters[playerId] { counter = min(counter, last) }
+            renewalWageCounters[playerId] = counter
             renewalCounters[playerId] = Int(package.rounded(.up))
             if rounds > 7 {
                 return ContractRenewalResult(
@@ -3545,6 +3552,7 @@ public final class GameState: Codable {
         }
         renewalRounds[playerId] = nil
         renewalCounters[playerId] = nil
+        renewalWageCounters[playerId] = nil
         if bonus > 0 {
             clubs[clubIdx].finances.balance -= bonus
             seasonLedger?.wages += bonus
@@ -5418,6 +5426,16 @@ public final class GameState: Codable {
 
         processRetirementsAndSquadRenewal()
         settleAIClubFinances()
+
+        // Season tickets for the new season go on sale at the user's club.
+        if let u = clubs.firstIndex(where: { $0.isUserClub }) {
+            let money = clubs[u].finances.sellSeasonTickets()
+            seasonLedger?.matchday += money
+            let f = clubs[u].finances
+            addNews(headline: "Season Tickets Sold",
+                    body: "\((f.seasonTicketsSold ?? 0).formatted()) season tickets sold at \(Player.formatCurrency(f.seasonTicketPrice)) each: \(Player.formatCurrency(money)) in the bank now. Holders come to every home game; only the rest pay at the gate.",
+                    category: .board, sender: "Commercial Director")
+        }
 
         // Refresh the board's transfer kitty and repair any stale lineups.
         for cIdx in 0..<clubs.count {
