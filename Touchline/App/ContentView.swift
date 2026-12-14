@@ -590,6 +590,17 @@ public struct ManagerProfileView: View {
                                : "Unknown: agents drive a hard bargain")
             }
 
+            Section(header: Text("Time Played"),
+                    footer: Text("Time counts while the app is open on this career. Matches include every competition.")) {
+                // Ticks over each minute while the screen is open.
+                TimelineView(.periodic(from: .now, by: 60)) { _ in
+                    LabeledContent("Playing time", value: PlayStats.format(gameState.secondsPlayed))
+                }
+                LabeledContent("Seasons finished", value: "\(gameState.playStats.seasons)")
+                LabeledContent("Matches managed", value: "\(gameState.matchesManaged)")
+                LabeledContent("Times played", value: "\(max(1, gameState.playStats.sessions))")
+            }
+
             Section(header: Text("Coaching Attributes")) {
                 attributeRow(.tactical, value: gameState.manager.tactical)
                 attributeRow(.attacking, value: gameState.manager.attacking)

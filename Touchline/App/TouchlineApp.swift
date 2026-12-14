@@ -82,6 +82,7 @@ struct TouchlineApp: App {
                 guard loading else { return }
                 let world = await Task.detached(priority: .userInitiated) { Self.loadWorld() }.value
                 gameState.replaceContents(with: world, keepPreferences: false)
+                gameState.startPlayClock()
                 withAnimation(.easeOut(duration: 0.25)) { loading = false }
             }
         }
@@ -89,7 +90,10 @@ struct TouchlineApp: App {
             // Save once when the app is backgrounded. `.inactive` also fires for
             // transient interruptions (Control Centre, notifications), and
             // encoding the whole world twice in a row there caused visible hitches.
+            // The play clock runs while the app is in front.
+            if newPhase == .active, !loading { gameState.startPlayClock() }
             guard newPhase == .background else { return }
+            gameState.stopPlayClock()
             // A freshly bootstrapped world is not a career; never let it
             // overwrite a real autosave.
             guard gameState.hasStartedCareer else { return }

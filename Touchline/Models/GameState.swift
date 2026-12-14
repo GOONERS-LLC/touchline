@@ -243,6 +243,10 @@ public final class GameState: Codable {
     /// Clubs that will not lend to the user, by club id, for a season (its
     /// year), after a playing-time promise was broken.
     public var loanBans: [UUID: String] = [:]
+    /// Time played, sessions, seasons and matches for this career.
+    public var playStats = PlayStats()
+    /// When the app last came to the front. Not saved.
+    @ObservationIgnored var playingSince: Date?
 
     /// Where each club and player sits in `clubs`, for fast lookups. Never
     /// saved and never observed. Each entry is checked when used, and the
@@ -484,6 +488,7 @@ public final class GameState: Codable {
         pendingRecordMoment = other.pendingRecordMoment
         clubRecords = other.clubRecords
         loanBans = other.loanBans
+        playStats = other.playStats
         loanCounters = other.loanCounters
         dismissedTips = other.dismissedTips
         achievements = other.achievements
@@ -570,6 +575,7 @@ public final class GameState: Codable {
         )
         snapshot.pendingSponsorOffers = pendingSponsorOffers
         snapshot.loanBans = loanBans
+        snapshot.playStats = playStats
         snapshot.loanCounters = loanCounters
         snapshot.sponsorAgencyCooldown = sponsorAgencyCooldown
         snapshot.awaitingClubPurchase = awaitingClubPurchase
@@ -5319,10 +5325,12 @@ public final class GameState: Codable {
         scheduleInternationalEditions(forSeasonStarting: startYearInt)
         pruneInternationalTournaments()
         
+        playStats.seasons += 1
         // Reset player seasonal match statistics and roll contracts forward.
         var renewedUserContracts: [String] = []
         var potentialChanges: [(name: String, change: Int)] = []
         for cIdx in 0..<clubs.count {
+            if clubs[cIdx].isUserClub { playStats.matchesBefore += clubs[cIdx].seasonResults.count }
             clubs[cIdx].seasonResults = []
             for pIdx in 0..<clubs[cIdx].players.count {
                 let appearances = clubs[cIdx].players[pIdx].seasonStats.appearances
@@ -7235,6 +7243,7 @@ public final class GameState: Codable {
         case pendingRecordMoment
         case clubRecords
         case loanBans
+        case playStats
         case dismissedTips
         case achievements
         case pendingOwnerDecision
@@ -7303,6 +7312,7 @@ public final class GameState: Codable {
         try container.encodeIfPresent(pendingRecordMoment, forKey: .pendingRecordMoment)
         try container.encode(clubRecords, forKey: .clubRecords)
         try container.encode(loanBans, forKey: .loanBans)
+        try container.encode(playStats, forKey: .playStats)
         try container.encode(dismissedTips, forKey: .dismissedTips)
         try container.encode(achievements, forKey: .achievements)
         try container.encodeIfPresent(pendingOwnerDecision, forKey: .pendingOwnerDecision)
@@ -7372,6 +7382,8 @@ public final class GameState: Codable {
         self.pendingRecordMoment = try container.decodeIfPresent(ClubRecordMoment.self, forKey: .pendingRecordMoment)
         self.clubRecords = try container.decodeIfPresent(ClubRecords.self, forKey: .clubRecords) ?? ClubRecords()
         self.loanBans = try container.decodeIfPresent([UUID: String].self, forKey: .loanBans) ?? [:]
+        self.playStats = try container.decodeIfPresent(PlayStats.self, forKey: .playStats)
+            ?? PlayStats(history: manager.careerHistory)
         self.dismissedTips = try container.decodeIfPresent([String].self, forKey: .dismissedTips) ?? []
         self.achievements = try container.decodeIfPresent([String: String].self, forKey: .achievements) ?? [:]
         self.pendingOwnerDecision = try container.decodeIfPresent(OwnerDecision.self, forKey: .pendingOwnerDecision)
