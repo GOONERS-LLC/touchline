@@ -4118,7 +4118,7 @@ public final class GameState: Codable {
     }
 
     /// Marks any inbox message linked to an offer as read.
-    private func markOfferMailRead(offerId: UUID) {
+    func markOfferMailRead(offerId: UUID) {
         for idx in news.indices where news[idx].transferOfferId == offerId {
             news[idx].isRead = true
         }
