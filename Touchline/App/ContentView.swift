@@ -1951,6 +1951,10 @@ public struct TransferHubView: View {
                         ForEach(gameState.freeAgents.prefix(15)) { player in
                             NavigationLink(destination: PlayerDetailView(playerId: player.id)) {
                                 PlayerRowView(player: player)
+                                    // Read like the transfer market: name,
+                                    // position, rating, state, then stats.
+                                    .accessibilityElement(children: .ignore)
+                                    .accessibilityLabel(freeAgentLabel(player))
                             }
                         }
                     }
@@ -1998,6 +2002,12 @@ public struct TransferHubView: View {
     }
 
     /// This season's moves for the selected feed.
+    /// "Name, position, rated N, state, age, value, then the six stats."
+    private func freeAgentLabel(_ player: Player) -> String {
+        let stats = player.faceStats.map { "\($0.label) \($0.value)" }.joined(separator: ", ")
+        return "\(player.fullName), \(player.primaryPosition.displayName), rated \(player.overall), \(player.statusBadgeText), age \(player.age), value \(Player.spokenCurrency(player.value)). \(stats)"
+    }
+
     private var feedRecords: [TransferRecord] {
         let seasonStart = "\(gameState.season.year.prefix(4))-06-01"
         let thisSeason = gameState.transferHistory.filter { $0.date >= seasonStart }
