@@ -125,14 +125,23 @@ extension GameState {
         let userIsHome = home.id == teamId
         var homeSide = matchSide(for: home, tactics: userIsHome ? nationalSelection : nil)
         var awaySide = matchSide(for: away, tactics: userIsHome ? nil : nationalSelection)
-        let config = MatchEngine.SimulationConfig(
+        // The manager's tactical, attacking and defensive coaching count for
+        // his nation too.
+        let tactical = 1.0 + Double(manager.tactical - 60) / 660.0
+        var config = MatchEngine.SimulationConfig(
             neutralVenue: true,
             matchWeek: 1,
             competition: due.tournament.title,
             date: due.fixture.date ?? season.currentDate,
             // Group games can be drawn; knockout ties go to extra time and penalties.
-            isKnockout: !due.fixture.stage.hasPrefix("Group")
+            isKnockout: !due.fixture.stage.hasPrefix("Group"),
+            homeCoachingMultiplier: userIsHome ? tactical : 1.0,
+            awayCoachingMultiplier: userIsHome ? 1.0 : tactical
         )
+        let attack = 1.0 + Double(manager.attacking - 60) / 600.0
+        let defence = 1.0 + Double(manager.defending - 60) / 600.0
+        if userIsHome { config.homeAttackCoaching = attack; config.homeDefenceCoaching = defence }
+        else { config.awayAttackCoaching = attack; config.awayDefenceCoaching = defence }
         let result = MatchEngine.simulateFullMatch(home: &homeSide, away: &awaySide, config: config)
 
         var tournament = internationalTournaments[tIdx]

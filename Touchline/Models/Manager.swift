@@ -79,6 +79,16 @@ public enum CoachingAttribute: String, Codable, CaseIterable, Identifiable, Hash
         case .youthDevelopment: return "graduationcap.fill"
         }
     }
+
+    /// What the attribute does in the game, for the profile.
+    public var effect: String {
+        switch self {
+        case .tactical: return "Lifts the whole side in every match: about 3% at 80, 3% worse at 40."
+        case .attacking: return "Sharpens your attack: up to about 5% more threat at 90."
+        case .defending: return "Tightens your back line and keeper: up to about 5% at 90."
+        case .youthDevelopment: return "Players 23 and under improve faster in training: a third faster at 90."
+        }
+    }
 }
 
 // MARK: - Manager Background

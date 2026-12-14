@@ -59,6 +59,13 @@ public struct MatchEngine {
         public var isSecondLeg: Bool = false
         public var homeAggregateCarry: Int = 0
         public var awayAggregateCarry: Int = 0
+        /// The user's manager attributes: attacking coaching sharpens the
+        /// attack, defensive coaching the back line and keeper (a few percent
+        /// either way; 1.0 for every AI side).
+        public var homeAttackCoaching = 1.0
+        public var homeDefenceCoaching = 1.0
+        public var awayAttackCoaching = 1.0
+        public var awayDefenceCoaching = 1.0
 
         public init(
             neutralVenue: Bool = false,
@@ -836,6 +843,11 @@ public struct MatchEngine {
         defence *= pow(numbers, 0.9)
         midfield *= pow(numbers, 1.3)
         attack *= pow(numbers, 1.1)
+        // The manager's attacking and defensive coaching.
+        attack *= isHome ? config.homeAttackCoaching : config.awayAttackCoaching
+        let defCoaching = isHome ? config.homeDefenceCoaching : config.awayDefenceCoaching
+        defence *= defCoaching
+        keeper *= defCoaching
 
         // An AI side manages the game: chasing it late, sitting on a lead.
         // The user's side plays exactly as the manager set it up.

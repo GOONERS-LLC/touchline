@@ -78,8 +78,32 @@ enum MegaLines {
             "Agony for \(s). His low shot hits the foot of the post and is cleared.",
             "\(s) chips the keeper, and it bounces off the bar! So unlucky.",
             "The frame of the goal saves the keeper again. \(s) hits the post from 20 yards.",
-            "\(s) volleys it against the underside of the bar, and it bounces out, not in!"
-        ]
+            "\(s) volleys it against the underside of the bar, and it bounces out, not in!",
+            "\(S) lets fly from 25 yards. The keeper is beaten, the crossbar is not.",
+            "Off the post and away! \(s) can't believe it, hands on his head.",
+            "\(s) rolls it past the keeper, but it kisses the post and goes wide.",
+            "Thud! \(s)'s free kick bends over the wall and hits the bar.",
+            "\(s) hits the post, and the rebound flies straight back to the keeper.",
+            "That was millimetres! \(s)'s shot clips the outside of the post.",
+            "\(S) heads it down, it bounces up and hits the bar. The crowd groans.",
+            "\(s) smashes it against the bar! The keeper didn't move. He didn't need to.",
+            "Woodwork! \(s) shoots across goal and the far post keeps it out.",
+            "\(s) catches it sweetly on the half-volley, and it cannons off the crossbar.",
+            "The ball hits the post, then the keeper, then rolls wide. \(s) is left staring.",
+            "\(s) goes for the top corner and finds the angle of post and bar instead.",
+            "One for the blooper reel almost: \(s)'s shot hits the bar and loops over the keeper's head, then wide.",
+            "\(s) hits the inside of the post. The ball spins along the line, then out.",
+            "Big chance for \(s), and the post saves the keeper. He was sure that was in.",
+            "\(s)'s strike rattles the bar so hard it's still wobbling at the restart.",
+            "\(s) beats two men, shoots, and the post says no.",
+            "Desperate stuff! \(s) toe-pokes it against the post from three yards.",
+            "\(s) dinks it over the keeper and it drops onto the top of the bar.",
+            "\(s) cuts inside and curls one off the far post. Inches from a goal of the season.",
+            "The rebound off the bar falls kindly, but nobody gets to it. \(s) had hit it hard."
+        ] + (shooter.primaryPosition.category == .defender ? [
+            "Up from the back for the corner, \(s) meets it with a header that crashes off the bar.",
+            "\(S), the defender, nearly scores! His header from the set piece hits the post."
+        ] : [])
     }
 
     static func bigMiss(shooter: Player, club: Club) -> [String] {

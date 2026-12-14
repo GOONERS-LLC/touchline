@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Manager attributes now each change the game. Tactical knowledge lifts the
+  whole side (about 3% at 80), attacking coaching the attack and defensive
+  coaching the back line and keeper (up to about 5% at 90), for clubs and
+  national teams. Youth development makes players 23 and under improve up
+  to a third faster in training. The profile says what each one does.
+- A new signing's milestone or legend row now says it is his debut for
+  the club, so a 300th career game is not read as 300 games for you.
+- About 25 more woodwork descriptions, with set-piece headers for defenders.
+
 - Clubs go by the names fans use: Bournemouth, Köln, Freiburg, Toronto
   (not AFC Bournemouth, 1. FC Köln, SC Freiburg, Toronto FC). Existing saves
   show the short names too.

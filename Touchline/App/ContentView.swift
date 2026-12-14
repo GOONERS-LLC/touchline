@@ -685,13 +685,18 @@ public struct ManagerProfileView: View {
     }
 
     private func attributeRow(_ attr: CoachingAttribute, value: Int) -> some View {
-        HStack {
-            Label(attr.displayName, systemImage: attr.iconName)
-                .font(.subheadline)
-            Spacer()
-            Text("\(value)")
-                .font(.subheadline)
-                .fontWeight(.bold)
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Label(attr.displayName, systemImage: attr.iconName)
+                    .font(.subheadline)
+                Spacer()
+                Text("\(value)")
+                    .font(.subheadline)
+                    .fontWeight(.bold)
+            }
+            Text(attr.effect)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
     }

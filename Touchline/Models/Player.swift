@@ -1185,7 +1185,7 @@ extension Player {
     /// point in-season (young ones most, with room below their ceiling, in
     /// good form, at a club with good facilities) or, in poor form past
     /// their peak, lose one. Returns the change in overall.
-    public mutating func applyMonthlyTraining(trainingLevel: Int) -> Int {
+    public mutating func applyMonthlyTraining(trainingLevel: Int, youthCoaching: Double = 1.0) -> Int {
         guard injury == nil else { return 0 }
         let level = Double(max(1, min(5, trainingLevel)))
         let facilities = 0.4 + level * 0.2                     // 0.6 (level 1) to 1.4 (level 5)
@@ -1201,7 +1201,7 @@ extension Player {
         }
         var change = 0
         // More gains, fewer losses: training rewards work more than it punishes.
-        if potential > overall && Double.random(in: 0..<1) < base * 1.4 * facilities * formFactor {
+        if potential > overall && Double.random(in: 0..<1) < base * 1.4 * facilities * formFactor * (age <= 23 ? youthCoaching : 1.0) {
             change = overall >= 85 && Double.random(in: 0..<1) < 0.35 ? 0 : 1
         } else if !form.isEmpty && recent < 5.8 && age >= 30 && Double.random(in: 0..<1) < 0.04 {
             change = -1

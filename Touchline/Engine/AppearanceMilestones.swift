@@ -33,8 +33,8 @@ enum AppearanceMilestones {
             for player in club.startingXIPlayers {
                 guard let n = player.nextAppearanceMilestone else { continue }
                 out.append(MatchEvent(minute: 1, type: .commentary, clubId: club.id, playerId: player.id,
-                                      shortText: "\(prefix): \(player.fullName)'s \(GoalMilestones.ordinal(n)) career game",
-                                      detailText: line(player, n, club),
+                                      shortText: "\(prefix): \(player.fullName)'s \(GoalMilestones.ordinal(n)) career game\(debutNote(player, club, short: true))",
+                                      detailText: line(player, n, club) + debutNote(player, club, short: false),
                                       isHomeTeam: isHome))
             }
             // Legends (450+ games) with no landmark today: their running total.
@@ -45,10 +45,11 @@ enum AppearanceMilestones {
                 let trophies = player.totalTrophies
                 let trophyText = trophies == 0 ? "" : ", \(trophies) troph\(trophies == 1 ? "y" : "ies")"
                 out.append(MatchEvent(minute: 1, type: .commentary, clubId: club.id, playerId: player.id,
-                                      shortText: "\(legendPrefix): \(player.fullName), career game \(n)\(goals)\(trophyText)",
+                                      shortText: "\(legendPrefix): \(player.fullName), career game \(n)\(goals)\(trophyText)\(debutNote(player, club, short: true))",
                                       detailText: "\(player.lastName) plays the \(GoalMilestones.ordinal(n)) senior game of his career today"
                                           + (isKeeper ? ", with \(player.totalCleanSheets) career clean sheets so far." : ", with \(player.totalGoals) career goals and \(player.totalAssists) assists so far.")
-                                          + (trophies == 0 ? "" : " He has won \(trophies) troph\(trophies == 1 ? "y" : "ies") in his career."),
+                                          + (trophies == 0 ? "" : " He has won \(trophies) troph\(trophies == 1 ? "y" : "ies") in his career.")
+                                          + debutNote(player, club, short: false),
                                       isHomeTeam: isHome))
             }
         }
@@ -68,6 +69,14 @@ enum AppearanceMilestones {
             "Experience in the side: \(v.lastName) has played \(n) senior games.",
             "\(v.lastName) adds another to a career of \(n) appearances so far."
         ].randomElement()
+    }
+
+    /// Career games count every club he has played for. A player making
+    /// his first appearance for this club gets that said, so a new signing's
+    /// 300th game is not read as 300 games here.
+    private static func debutNote(_ p: Player, _ club: Club, short: Bool) -> String {
+        guard p.awaitingDebut == true else { return "" }
+        return short ? " (debut for \(club.shortName))" : " It is also his first game for \(club.name), with the rest at his previous clubs."
     }
 
     private static func line(_ p: Player, _ n: Int, _ club: Club) -> String {

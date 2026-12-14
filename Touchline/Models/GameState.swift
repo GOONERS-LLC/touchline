@@ -1437,6 +1437,7 @@ public final class GameState: Codable {
             homeCoachingMultiplier: coachingMultiplier(for: home),
             awayCoachingMultiplier: coachingMultiplier(for: away)
         )
+        applyManagerCoaching(to: &config, home: home, away: away)
         // Only ties involving the user are narrated in full.
         if let uid = userClubId { config.narrate = home == uid || away == uid }
         // A second leg level on aggregate goes to extra time and penalties
@@ -1616,10 +1617,26 @@ public final class GameState: Codable {
         return home ? 1 + edge : 1 - edge
     }
 
+    /// The whole side's lift from its manager. For the user it is his
+    /// tactical rating: 80 tactical is worth 3%, 40 costs 3%. In owner mode it
+    /// is the appointed manager's rating.
     public func coachingMultiplier(for clubId: UUID) -> Double {
         guard clubId == userClubId else { return 1.0 }
-        let rating = gameMode == .createClub ? owner.managerRating : manager.overallCoaching
-        return 1.0 + Double(rating - 60) / 1000.0
+        let rating = gameMode == .createClub ? owner.managerRating : manager.tactical
+        return 1.0 + Double(rating - 60) / 660.0
+    }
+
+    /// Attacking and defending coaching for the user's side: up to about 5%
+    /// on the attack or the back line and keeper at 90, the same off at 30.
+    func applyManagerCoaching(to config: inout MatchEngine.SimulationConfig, home: UUID, away: UUID) {
+        guard gameMode == .manageClub, let uid = userClubId, uid == home || uid == away else { return }
+        let attack = 1.0 + Double(manager.attacking - 60) / 600.0
+        let defence = 1.0 + Double(manager.defending - 60) / 600.0
+        if uid == home {
+            config.homeAttackCoaching = attack; config.homeDefenceCoaching = defence
+        } else {
+            config.awayAttackCoaching = attack; config.awayDefenceCoaching = defence
+        }
     }
 
     /// This season's manager shortlist for an owner, pitched at the club's level.
@@ -2965,6 +2982,7 @@ public final class GameState: Codable {
             awayCoachingMultiplier: coachingMultiplier(for: fixture.awayClubId) * cupStature(fixture, home: false)
         )
         config.weather = MatchWeather.forMatch(date: fixture.date, country: homeClub.leagueTier.country, fixtureId: fixture.id)
+        applyManagerCoaching(to: &config, home: fixture.homeClubId, away: fixture.awayClubId)
         // Only the user's own matches are read; the rest just need a score.
         config.narrate = userClubId.map { fixture.involves(clubId: $0) } ?? true
         if let carry {

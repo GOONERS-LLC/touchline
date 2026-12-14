@@ -48,12 +48,16 @@ extension GameState {
         for c in world.indices {
             let level = world[c].trainingFacilityLevel
             let isUsers = world[c].isUserClub
+            // The manager's youth development speeds up (or slows) his
+            // under-24s: 90 is a third faster than an average coach, 30 a
+            // third slower.
+            let youth = isUsers && gameMode == .manageClub ? 1.0 + Double(manager.youthDevelopment - 60) / 90.0 : 1.0
             for p in world[c].players.indices {
                 // The manager's development plans (only his players have them).
                 if isUsers, let note = world[c].players[p].applyDevelopmentPlan(trainingLevel: level) {
                     plans.append(note)
                 }
-                let change = world[c].players[p].applyMonthlyTraining(trainingLevel: level)
+                let change = world[c].players[p].applyMonthlyTraining(trainingLevel: level, youthCoaching: youth)
                 guard isUsers, change != 0 else { continue }
                 let player = world[c].players[p]
                 if change > 0 { improved.append("\(player.fullName) (\(player.overall))") }
