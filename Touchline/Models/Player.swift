@@ -64,6 +64,9 @@ public struct Player: Codable, Identifiable, Hashable {
     // True from the day he joins a club until his first match for it, so
     // commentary can mark a goal on his debut. Nil for everyone else.
     public var awaitingDebut: Bool?
+    // Senior appearances over his whole career, counting an estimate of the
+    // games he played before the save began. Nil until his first match here.
+    public var careerApps: Int?
 
     // MARK: - Initializer
     
@@ -249,6 +252,7 @@ public struct Player: Codable, Identifiable, Hashable {
         redCardBan: Int = 3,
         matchFatigue: Double? = nil
     ) {
+        careerApps = totalAppearances + 1
         seasonStats.appearances += 1
         awaitingDebut = nil
         seasonStats.minutesPlayed += minutes
@@ -1239,4 +1243,33 @@ extension Player {
         }
         return Int(max(Double(overall) - 10, min(Double(overall) + 5, r)).rounded())
     }
+}
+
+// MARK: - Career appearances
+
+extension Player {
+    /// Senior games over his whole career. Before his first match in this save
+    /// it is an estimate from his age and quality: about 15 games a season
+    /// for an average player from 18, up to about 40 for the best, fixed per
+    /// player so it does not change between looks.
+    public var totalAppearances: Int {
+        if let careerApps { return careerApps }
+        let seasons = max(0, age - 18)
+        guard seasons > 0 else { return seasonStats.appearances }
+        let perSeason = min(40.0, max(8.0, 15.0 + Double(overall - 55) * 0.7))
+        var hash: UInt64 = 1469598103934665603
+        for b in id.uuidString.utf8 { hash = (hash ^ UInt64(b)) &* 1099511628211 }
+        let spread = 0.8 + Double(hash % 31) / 100            // 0.80 ... 1.10
+        return Int(Double(seasons) * perSeason * spread) + seasonStats.appearances
+    }
+
+    /// The appearance milestone this coming game would bring up, if any.
+    public var nextAppearanceMilestone: Int? {
+        let next = totalAppearances + 1
+        let marks = [100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800, 900, 1000]
+        return marks.contains(next) ? next : nil
+    }
+
+    /// A long-serving player worth a word before kick-off: 450 or more games.
+    public var isVeteranOfNote: Bool { totalAppearances >= 450 }
 }

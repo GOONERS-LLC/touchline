@@ -17,6 +17,8 @@ public enum IncomingCounterResult: Equatable {
     case raised(fee: Int)
     /// The buyer has had enough and withdrawn.
     case walkedAway
+    /// The buyer has paused the talks to think it over (why).
+    case thinking(String)
     /// The offer could not be found or is no longer live.
     case unavailable
 }
@@ -58,6 +60,21 @@ extension GameState {
             return .unavailable
         }
 
+        // A stretch, not a fantasy: now and then they go away to find the
+        // money (sell someone first, ask the board) instead of answering.
+        if offer.thinkingReason == nil, askingFee <= ceiling * 13 / 10, Double.random(in: 0..<1) < 0.2 {
+            let reason = ["they need to sell a player to raise that much",
+                          "their board has to sign off on a fee that size",
+                          "they want to look at their other targets first",
+                          "they are waiting on money from a sale of their own"].randomElement()!
+            pendingTransferOffers[idx].thinkingReason = reason
+            pendingTransferOffers[idx].counterFee = askingFee
+            pendingTransferOffers[idx].weeksUntilResponse = Int.random(in: 1...2)
+            addNews(headline: "\(buyerName) Want Time to Think",
+                    body: "\(buyerName) have paused talks over \(name): \(reason). They will come back to you about your \(Player.formatCurrency(askingFee)) asking price. Their \(Player.formatCurrency(offer.fee)) offer still stands until then.",
+                    category: .transfer, sender: buyerName, transferOfferId: offerId)
+            return .thinking(reason)
+        }
         pendingTransferOffers[idx].negotiationRound += 1
         if pendingTransferOffers[idx].negotiationRound >= 3 || askingFee > ceiling * 2 {
             pendingTransferOffers[idx].status = .withdrawn
@@ -76,5 +93,42 @@ extension GameState {
         let rounded = (raised / 10_000) * 10_000
         pendingTransferOffers[idx].fee = min(ceiling, rounded > offer.fee ? rounded : raised)
         return .raised(fee: pendingTransferOffers[idx].fee)
+    }
+}
+
+extension GameState {
+    /// A buyer that paused talks comes back: it pays the asking price it went
+    /// away to find, or offers the most it can and leaves the decision to you.
+    func returnFromThinking(at idx: Int) {
+        let offer = pendingTransferOffers[idx]
+        let buyerName = club(withId: offer.toClubId)?.name ?? "The buyer"
+        let name = playerName(for: offer.playerId)
+        let asked = offer.counterFee ?? offer.fee
+        pendingTransferOffers[idx].thinkingReason = ""
+        pendingTransferOffers[idx].counterFee = nil
+        pendingTransferOffers[idx].weeksUntilResponse = 3
+        let ceiling = buyerCeiling(for: offer)
+        // Sometimes the time to think ends the deal: they spent the money
+        // elsewhere or the board said no.
+        if Double.random(in: 0..<1) < 0.2 {
+            pendingTransferOffers[idx].status = .withdrawn
+            pendingTransferOffers[idx].weeksUntilResponse = 0
+            for n in news.indices where news[n].transferOfferId == offer.id { news[n].isRead = true }
+            addNews(headline: "\(buyerName) Pull Out",
+                    body: "After thinking it over, \(buyerName) have decided not to go ahead with a move for \(name).",
+                    category: .transfer, sender: "Director of Football")
+            return
+        }
+        if asked <= ceiling {
+            pendingTransferOffers[idx].fee = max(asked, offer.fee)
+            addNews(headline: "\(buyerName) Come Back With \(Player.formatCurrency(asked))",
+                    body: "\(buyerName) have found the money. They now offer your asking price of \(Player.formatCurrency(asked)) for \(name). Accept, reject or keep negotiating.",
+                    category: .transfer, sender: buyerName, transferOfferId: offer.id)
+        } else {
+            pendingTransferOffers[idx].fee = max(offer.fee, ceiling)
+            addNews(headline: "\(buyerName) Return to the Table",
+                    body: "\(buyerName) cannot reach \(Player.formatCurrency(asked)) for \(name). Their best offer is \(Player.formatCurrency(pendingTransferOffers[idx].fee)). Accept, reject or keep negotiating.",
+                    category: .transfer, sender: buyerName, transferOfferId: offer.id)
+        }
     }
 }

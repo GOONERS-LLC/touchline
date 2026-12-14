@@ -51,6 +51,11 @@ public struct TransferOffer: Codable, Identifiable, Hashable {
     /// His latest ask as a whole package: wage plus the weekly worth he puts
     /// on the bonuses. His counter wage is this less the bonuses offered.
     public var askPackage: Int? = nil
+    /// Why the other club has paused the talks to think ("" once they
+    /// have picked them up again, so it only happens once per deal).
+    public var thinkingReason: String? = nil
+    /// Talks paused right now.
+    public var isThinking: Bool { !(thinkingReason ?? "").isEmpty && isLive }
 
     public init(
         id: UUID = UUID(),
@@ -122,7 +127,7 @@ public struct TransferOffer: Codable, Identifiable, Hashable {
         case id, playerId, fromClubId, toClubId, fee, isLoan, loanWeeks, status
         case offeredWage, contractYears, askingPrice, counterFee, demandedWage
         case isIncoming, negotiationRound, createdDate, weeksUntilResponse
-        case installments, sellOnPercent, sellOnYears, addOnAmount, baseWageDemand, askPackage
+        case installments, sellOnPercent, sellOnYears, addOnAmount, baseWageDemand, askPackage, thinkingReason
     }
 
     public init(from decoder: Decoder) throws {
@@ -150,6 +155,7 @@ public struct TransferOffer: Codable, Identifiable, Hashable {
         addOnAmount = max(0, try c.decodeIfPresent(Int.self, forKey: .addOnAmount) ?? 0)
         baseWageDemand = try c.decodeIfPresent(Int.self, forKey: .baseWageDemand)
         askPackage = try c.decodeIfPresent(Int.self, forKey: .askPackage)
+        thinkingReason = try c.decodeIfPresent(String.self, forKey: .thinkingReason)
     }
 }
 

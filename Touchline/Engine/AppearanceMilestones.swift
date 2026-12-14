@@ -1,0 +1,68 @@
+//
+//  AppearanceMilestones.swift
+//  Touchline
+//
+//  Landmark appearances (a 100th, 300th or 500th career game) and veterans
+//  with hundreds of games behind them, said at kick-off and kept in the
+//  match facts.
+//
+
+import Foundation
+
+enum AppearanceMilestones {
+    /// Starts the event text for a landmark; Match Facts looks for it.
+    static let prefix = "MILESTONE"
+
+    /// Kick-off events: one per landmark in either starting XI.
+    static func events(home: Club, away: Club) -> [MatchEvent] {
+        var out: [MatchEvent] = []
+        for (club, isHome) in [(home, true), (away, false)] {
+            for player in club.startingXIPlayers {
+                guard let n = player.nextAppearanceMilestone else { continue }
+                out.append(MatchEvent(minute: 1, type: .commentary, clubId: club.id, playerId: player.id,
+                                      shortText: "\(prefix): \(player.fullName)'s \(GoalMilestones.ordinal(n)) career game",
+                                      detailText: line(player, n, club),
+                                      isHomeTeam: isHome))
+            }
+        }
+        return out
+    }
+
+    /// One sentence for the kick-off line about the side's longest servant,
+    /// when he has 450 or more games and no landmark today.
+    static func veteranLine(home: Club, away: Club) -> String? {
+        let veterans = (home.startingXIPlayers + away.startingXIPlayers)
+            .filter { $0.isVeteranOfNote && $0.nextAppearanceMilestone == nil }
+            .sorted { $0.totalAppearances > $1.totalAppearances }
+        guard let v = veterans.first else { return nil }
+        let n = v.totalAppearances
+        return [
+            "\(v.fullName) starts again, with \(n) career games behind him.",
+            "Experience in the side: \(v.lastName) has played \(n) senior games.",
+            "\(v.lastName) adds another to a career of \(n) appearances so far."
+        ].randomElement()
+    }
+
+    private static func line(_ p: Player, _ n: Int, _ club: Club) -> String {
+        let name = p.fullName, last = p.lastName, nth = GoalMilestones.ordinal(n)
+        switch n {
+        case 100:
+            return ["A century of senior games for \(name) today.",
+                    "\(last) reaches 100 career appearances. Not bad for someone who is \(p.age).",
+                    "Game number 100 for \(name). His team-mates gave him a guard of honour in the tunnel."].randomElement()!
+        case 150, 250, 350, 450:
+            return ["\(name) plays the \(nth) game of his career today.",
+                    "\(nth) senior appearance for \(last). The numbers keep climbing."].randomElement()!
+        case 200, 300, 400:
+            return ["\(name) walks out for the \(nth) game of his career. A proper landmark.",
+                    "\(n) career games for \(last) today. The \(club.shortName) fans applaud him onto the pitch.",
+                    "\(last) reaches \(n) senior appearances. Very few players get there."].randomElement()!
+        case 500:
+            return ["Five hundred games! \(name) joins a small club of players to reach 500 career appearances.",
+                    "\(last) plays his 500th senior game today, at \(p.age). A banner in the stand says thank you."].randomElement()!
+        default:
+            return ["\(n) career games for \(name)! Only a handful of players ever get this far.",
+                    "A legend of the game: \(last) makes his \(nth) senior appearance today."].randomElement()!
+        }
+    }
+}

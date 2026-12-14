@@ -501,7 +501,7 @@ public struct LiveMatchView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(ev.shortText)
                                 .font(.subheadline.weight(isGoal ? .bold : .regular))
-                            if isGoal || ev.type == .chanceMissed || ev.type == .woodwork || ev.type == .shotOnTarget || ev.type == .injury || ev.type == .substitution {
+                            if isGoal || ev.type == .chanceMissed || ev.type == .woodwork || ev.type == .shotOnTarget || ev.type == .injury || ev.type == .substitution || ev.shortText.hasPrefix(AppearanceMilestones.prefix) {
                                 Text(ev.detailText)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
@@ -942,7 +942,7 @@ public struct LiveMatchView: View {
             // goals, cards, penalties and the like, plus shots on target, saves
             // and the woodwork, in short form.
             let lines = quick
-                ? happened.filter { $0.type.isMajorEvent || $0.type.isShotHighlight }.map { $0.shortText }
+                ? happened.filter { $0.type.isMajorEvent || $0.type.isShotHighlight || $0.shortText.hasPrefix(AppearanceMilestones.prefix) }.map { $0.shortText }
                 : happened.map { "\($0.minute) minutes. \($0.detailText)" }
             if !lines.isEmpty {
                 let announcement = lines.joined(separator: " ")

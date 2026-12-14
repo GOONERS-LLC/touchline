@@ -383,6 +383,7 @@ public struct PostMatchView: View {
         let shown: (MatchEvent) -> Bool = { e in
             kinds.contains(e.type) || e.type == .woodwork
                 || (e.type == .shotOnTarget && e.shortText.hasPrefix("SENSATIONAL SAVE"))
+                || (e.type == .commentary && e.shortText.hasPrefix(AppearanceMilestones.prefix))
         }
         let goalIds = Set(res.goalEvents.map(\.id))
         let rows: [(event: MatchEvent, score: String?)] = {
@@ -449,6 +450,7 @@ public struct PostMatchView: View {
 
     private func factTitle(_ event: MatchEvent) -> String {
         if event.type == .substitution || event.type == .woodwork || event.type == .shotOnTarget { return event.shortText }
+        if event.type == .commentary { return String(event.shortText.dropFirst(AppearanceMilestones.prefix.count + 2)) }
         return playerName(event.playerId) ?? event.shortText
     }
 
@@ -464,6 +466,7 @@ public struct PostMatchView: View {
         case .substitution: return "Substitution"
         case .woodwork: return "Off the woodwork"
         case .shotOnTarget: return "Sensational save"
+        case .commentary: return "Milestone"
         default: return "Event"
         }
     }
@@ -490,6 +493,8 @@ public struct PostMatchView: View {
             Image(systemName: "rectangle.portrait").accessibilityHidden(true).foregroundStyle(.white).font(.caption)
         case .shotOnTarget:
             Image(systemName: "hand.raised.fill").accessibilityHidden(true).foregroundStyle(Color.accentColor).font(.caption)
+        case .commentary:
+            Image(systemName: "star.circle.fill").accessibilityHidden(true).foregroundStyle(.yellow).font(.caption)
         default:
             Image(systemName: "arrow.left.arrow.right").accessibilityHidden(true).foregroundStyle(Color.winGreen).font(.caption)
         }

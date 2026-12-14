@@ -1905,14 +1905,18 @@ public struct TransferHubView: View {
                 .accessibilityLabel("Transfer window: \(gameState.transferWindowStatus)")
             }
             
-            if !gameState.actionableOffers.isEmpty {
-                Section(header: Text("Active Negotiations (\(gameState.actionableOffers.count))")) {
-                    ForEach(gameState.actionableOffers) { offer in
-                        ActiveOfferRow(offer: offer)
-                    }
-                }
-                .accessibilityHint("Bids and offers awaiting a response")
+            let mine = gameState.actionableOffers.filter { !$0.isIncoming }
+            let against = gameState.actionableOffers.filter { $0.isIncoming }
+            Section(header: Text("Your Negotiations (\(mine.count))"),
+                    footer: Text(mine.isEmpty ? "Bids you make for other clubs' players show here until they are done." : "")) {
+                ForEach(mine) { offer in ActiveOfferRow(offer: offer) }
             }
+            .accessibilityHint("Bids you have made for other players")
+            Section(header: Text("Bids For Your Players (\(against.count))"),
+                    footer: Text(against.isEmpty ? "Offers and loan requests from other clubs show here." : "")) {
+                ForEach(against) { offer in ActiveOfferRow(offer: offer) }
+            }
+            .accessibilityHint("Offers other clubs have made for your players")
 
             Section(header: Text("Shortlist (\(gameState.shortlist.count))"),
                     footer: Text(gameState.shortlist.isEmpty ? "Tap the star on a player's profile to track him here." : "")) {
@@ -2032,7 +2036,7 @@ public struct TransferHubView: View {
 private struct ActiveOfferRow: View {
     @Environment(GameState.self) private var gameState
     let offer: TransferOffer
-    @State private var negotiatingLoan = false
+    @State private var negotiating = false
 
     private var playerName: String {
         gameState.player(withId: offer.playerId)?.player.fullName ?? "Player"
@@ -2043,69 +2047,100 @@ private struct ActiveOfferRow: View {
         return gameState.club(withId: clubId)?.name ?? "Club"
     }
 
+    /// What the deal stands at, in one line.
+    private var summary: String {
+        if offer.isIncoming {
+            return offer.isLoan ? "\(otherClubName) want him on loan" : "\(otherClubName) offer \(Player.formatCurrency(offer.fee))"
+        }
+        switch offer.status {
+        case .counterOffer: return "You bid \(Player.formatCurrency(offer.fee)). \(otherClubName) want \(Player.formatCurrency(offer.counterFee ?? offer.askingPrice))"
+        case .personalTerms: return "Fee agreed with \(otherClubName). He wants \(Player.formatCurrency(offer.demandedWage ?? offer.offeredWage ?? 0))/w"
+        default: return "Your bid to \(otherClubName): \(Player.formatCurrency(offer.fee))"
+        }
+    }
+
+    private var waitingLine: String? {
+        if offer.isThinking, let reason = offer.thinkingReason {
+            return "Paused: \(reason). They come back within \(max(1, offer.weeksUntilResponse)) week\(offer.weeksUntilResponse == 1 ? "" : "s")."
+        }
+        if !offer.isIncoming, offer.status == .pending {
+            return "Waiting for their answer"
+        }
+        return nil
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(playerName)
                 .font(.subheadline)
                 .fontWeight(.semibold)
-            Text(offer.isIncoming
-                 ? (offer.isLoan ? "\(otherClubName) want him on loan" : "\(otherClubName) bid \(Player.formatCurrency(offer.fee))")
-                 : "Your bid to \(otherClubName): \(Player.formatCurrency(offer.fee))")
+            Text(summary)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            if offer.isIncoming {
-                HStack(spacing: 10) {
-                    Button(offer.isLoan ? "Agree Loan" : "Accept") {
-                        gameState.acceptIncomingOffer(offerId: offer.id)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    if offer.isLoan {
-                        Button("Negotiate") { negotiatingLoan = true }
-                            .buttonStyle(.bordered)
-                            .sheet(isPresented: $negotiatingLoan) {
-                                LoanNegotiationView(playerId: offer.playerId, lendOfferId: offer.id)
-                                    .environment(gameState)
-                            }
-                    }
-                    Button("Reject", role: .destructive) {
-                        gameState.rejectIncomingOffer(offerId: offer.id)
-                    }
-                    .buttonStyle(.bordered)
-                }
+            if let waitingLine {
+                Label(waitingLine, systemImage: offer.isThinking ? "hourglass" : "clock")
+                    .font(.caption2)
+                    .foregroundStyle(offer.isThinking ? .orange : .secondary)
+            }
+            HStack(spacing: 8) { buttons }
                 .font(.caption)
                 .padding(.top, 2)
-            } else {
-                statusLabel
-            }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(playerName), \(offer.isIncoming ? (offer.isLoan ? "loan request" : "incoming offer") : "outgoing bid"), \(offer.isIncoming ? "awaiting your decision" : statusDescription)")
+        .accessibilityLabel("\(playerName). \(summary). \(waitingLine ?? "")")
+        .sheet(isPresented: $negotiating) { talks }
     }
 
-    private var statusDescription: String {
-        switch offer.status {
-        case .counterOffer: return "counter offer of \(Player.formatCurrency(offer.counterFee ?? offer.askingPrice))"
-        case .personalTerms: return "awaiting personal terms"
-        case .pending: return "awaiting response"
-        default: return offer.status.displayName
+    @ViewBuilder
+    private var buttons: some View {
+        if offer.isIncoming {
+            Button(offer.isLoan ? "Agree Loan" : "Accept") { gameState.acceptIncomingOffer(offerId: offer.id) }
+                .buttonStyle(.borderedProminent)
+            Button("Negotiate") { negotiating = true }
+                .buttonStyle(.bordered)
+            Button("Reject", role: .destructive) { gameState.rejectIncomingOffer(offerId: offer.id) }
+                .buttonStyle(.bordered)
+        } else {
+            switch offer.status {
+            case .counterOffer:
+                Button("Accept") { gameState.acceptCounter(offerId: offer.id) }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityLabel("Accept \(Player.formatCurrency(offer.counterFee ?? offer.askingPrice))")
+            case .personalTerms:
+                Button("Accept") {
+                    gameState.bumpOffer(offerId: offer.id, newFee: offer.fee, newWage: offer.demandedWage ?? offer.offeredWage)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityLabel("Pay \(Player.formatCurrency(offer.demandedWage ?? offer.offeredWage ?? 0)) a week")
+            default:
+                EmptyView()
+            }
+            Button("Negotiate") {
+                gameState.negotiationTargetPlayerId = offer.playerId
+                negotiating = true
+            }
+            .buttonStyle(.bordered)
+            .accessibilityHint("Change your offer")
+            Button("Withdraw", role: .destructive) { gameState.withdrawOffer(offerId: offer.id) }
+                .buttonStyle(.bordered)
         }
     }
 
     @ViewBuilder
-    private var statusLabel: some View {
-        switch offer.status {
-        case .counterOffer:
-            Text("Counter: \(Player.formatCurrency(offer.counterFee ?? offer.askingPrice)) — check your inbox")
-                .font(.caption2)
-                .foregroundStyle(.orange)
-        case .personalTerms:
-            Text("Personal terms — check your inbox")
-                .font(.caption2)
-                .foregroundStyle(.orange)
-        default:
-            Text("Awaiting response")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+    private var talks: some View {
+        if offer.isIncoming {
+            if offer.isLoan {
+                LoanNegotiationView(playerId: offer.playerId, lendOfferId: offer.id)
+                    .environment(gameState)
+            } else {
+                IncomingNegotiationView(offerId: offer.id)
+                    .environment(gameState)
+            }
+        } else {
+            NavigationStack {
+                NegotiationView(onClose: { negotiating = false })
+            }
+            .environment(gameState)
         }
     }
 }
@@ -3380,6 +3415,12 @@ extension PlayerDetailView {
             let log = player.careerLog ?? []
             let now = player.seasonStats
             VStack(spacing: 8) {
+                HStack {
+                    Text("Career games").font(.caption.weight(.semibold))
+                    Spacer()
+                    Text("\(player.totalAppearances)").font(.headline.monospacedDigit())
+                }
+                .accessibilityElement(children: .combine)
                 HStack {
                     Text("YEAR").frame(width: 62, alignment: .leading)
                     Text("TEAM").frame(maxWidth: .infinity, alignment: .leading)

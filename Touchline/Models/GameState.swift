@@ -3622,6 +3622,10 @@ public final class GameState: Codable {
                 if pendingTransferOffers[idx].weeksUntilResponse > 0 {
                     pendingTransferOffers[idx].weeksUntilResponse -= 1
                 }
+                if pendingTransferOffers[idx].isThinking, pendingTransferOffers[idx].weeksUntilResponse <= 0 {
+                    returnFromThinking(at: idx)
+                    continue
+                }
                 if pendingTransferOffers[idx].weeksUntilResponse <= 0 {
                     let offer = pendingTransferOffers[idx]
                     pendingTransferOffers[idx].status = .withdrawn
@@ -3699,16 +3703,41 @@ public final class GameState: Codable {
             where pendingTransferOffers[idx].isLive && !pendingTransferOffers[idx].isIncoming
                 && pendingTransferOffers[idx].status == .pending {
             pendingTransferOffers[idx].weeksUntilResponse = 0
-            resolveOffer(at: idx, userClubId: uid)
+            resolveOffer(at: idx, userClubId: uid, allowThinking: false)
         }
     }
 
-    private func resolveOffer(at idx: Int, userClubId: UUID) {
+    private func resolveOffer(at idx: Int, userClubId: UUID, allowThinking: Bool = true) {
         var offer = pendingTransferOffers[idx]
         guard let (player, _) = player(withId: offer.playerId) else {
             offer.status = .withdrawn
             pendingTransferOffers[idx] = offer
             return
+        }
+        // Now and then the selling club stops to think: they need a
+        // replacement lined up first, the board wants a say, or another club
+        // is circling. Once per deal, never on deadline day. The bid stays
+        // live and they answer when the pause ends.
+        if allowThinking, !offer.isIncoming, offer.status == .pending, offer.thinkingReason == nil,
+           let seller = clubs.first(where: { $0.id == offer.fromClubId }), Double.random(in: 0..<1) < 0.08 {
+            let reason = [
+                "they want a replacement lined up before they sell \(player.lastName)",
+                "their board wants to talk the bid over",
+                "they are waiting to see if another club bids for \(player.lastName)",
+                "they need to know what the sale would do to their finances",
+                "their manager wants a word with \(player.lastName) first"
+            ].randomElement()!
+            pendingTransferOffers[idx].thinkingReason = reason
+            pendingTransferOffers[idx].weeksUntilResponse = Int.random(in: 1...2)
+            addNews(headline: "\(seller.name) Want Time to Think",
+                    body: "\(seller.name) have paused talks over \(player.fullName): \(reason). Your \(Player.formatCurrency(offer.fee)) bid stays on the table and they will come back to you. You can withdraw it at any time.",
+                    category: .transfer, sender: seller.name, transferOfferId: offer.id)
+            return
+        }
+        if offer.isThinking {
+            // Back from the pause: they pick up where they left off.
+            pendingTransferOffers[idx].thinkingReason = ""
+            offer = pendingTransferOffers[idx]
         }
 
         // Incoming bids (AI club bidding for a user player) are handled elsewhere;

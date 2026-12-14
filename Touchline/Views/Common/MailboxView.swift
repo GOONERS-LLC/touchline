@@ -856,6 +856,9 @@ struct IncomingNegotiationView: View {
         case .walkedAway:
             reply = "\(buyer) have walked away. They felt your demands were unrealistic."
             finished = true
+        case .thinking(let reason):
+            reply = "\(buyer) want time to think: \(reason). They will come back to you in a week or two. Their offer of \(Player.formatCurrency(offer.fee)) still stands, so you can still accept or reject it."
+            finished = true
         case .unavailable:
             reply = "This offer is no longer available."
             finished = true

@@ -577,9 +577,11 @@ public struct MatchEngine {
                 detailText: (config.derbyIntensity > 0
                     ? "A ferocious atmosphere at \(homeClub.stadium) as the referee gets the derby underway. Bragging rights are on the line."
                     : "The referee blows the whistle and the match begins at \(homeClub.stadium).")
-                    + " " + config.weather.kickOffLine,
+                    + " " + config.weather.kickOffLine
+                    + (AppearanceMilestones.veteranLine(home: homeClub, away: awayClub).map { " " + $0 } ?? ""),
                 isHomeTeam: true
             ))
+            events += AppearanceMilestones.events(home: homeClub, away: awayClub)
             let empty = MatchResult(homeClubId: homeClub.id, awayClubId: awayClub.id, homeGoals: 0, awayGoals: 0,
                                     matchWeek: config.matchWeek, competition: config.competition, date: config.date, attendance: 0)
             state = PausedMatch(home: SideState(club: homeClub), away: SideState(club: awayClub), events: events,
