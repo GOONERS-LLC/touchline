@@ -12,6 +12,19 @@ import Foundation
 enum AppearanceMilestones {
     /// Starts the event text for a landmark; Match Facts looks for it.
     static let prefix = "MILESTONE"
+    /// Starts the event text for a legend's career total; also in Match Facts.
+    static let legendPrefix = "LEGEND"
+
+    /// Whether Match Facts should list this event.
+    static func isFact(_ e: MatchEvent) -> Bool {
+        e.type == .commentary && (e.shortText.hasPrefix(prefix) || e.shortText.hasPrefix(legendPrefix))
+    }
+
+    /// The event text after "MILESTONE: " or "LEGEND: ".
+    static func title(_ e: MatchEvent) -> String {
+        guard let r = e.shortText.range(of: ": ") else { return e.shortText }
+        return String(e.shortText[r.upperBound...])
+    }
 
     /// Kick-off events: one per landmark in either starting XI.
     static func events(home: Club, away: Club) -> [MatchEvent] {
@@ -22,6 +35,14 @@ enum AppearanceMilestones {
                 out.append(MatchEvent(minute: 1, type: .commentary, clubId: club.id, playerId: player.id,
                                       shortText: "\(prefix): \(player.fullName)'s \(GoalMilestones.ordinal(n)) career game",
                                       detailText: line(player, n, club),
+                                      isHomeTeam: isHome))
+            }
+            // Legends (450+ games) with no landmark today: their running total.
+            for player in club.startingXIPlayers where player.isVeteranOfNote && player.nextAppearanceMilestone == nil {
+                let n = player.totalAppearances + 1
+                out.append(MatchEvent(minute: 1, type: .commentary, clubId: club.id, playerId: player.id,
+                                      shortText: "\(legendPrefix): \(player.fullName), career game \(n)",
+                                      detailText: "\(player.lastName) plays the \(GoalMilestones.ordinal(n)) senior game of his career today.",
                                       isHomeTeam: isHome))
             }
         }

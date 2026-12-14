@@ -383,7 +383,7 @@ public struct PostMatchView: View {
         let shown: (MatchEvent) -> Bool = { e in
             kinds.contains(e.type) || e.type == .woodwork
                 || (e.type == .shotOnTarget && e.shortText.hasPrefix("SENSATIONAL SAVE"))
-                || (e.type == .commentary && e.shortText.hasPrefix(AppearanceMilestones.prefix))
+                || AppearanceMilestones.isFact(e)
         }
         let goalIds = Set(res.goalEvents.map(\.id))
         let rows: [(event: MatchEvent, score: String?)] = {
@@ -441,7 +441,7 @@ public struct PostMatchView: View {
                     Spacer(minLength: 0)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(event.minute) minutes. \(factKind(event.type)). \(factTitle(event)), \(club.name).\(row.score.map { " Score \($0.replacingOccurrences(of: "-", with: " to "))." } ?? "") \(event.detailText)")
+                .accessibilityLabel("\(event.minute) minutes. \(event.shortText.hasPrefix(AppearanceMilestones.legendPrefix) ? "Legend" : factKind(event.type)). \(factTitle(event)), \(club.name).\(row.score.map { " Score \($0.replacingOccurrences(of: "-", with: " to "))." } ?? "") \(event.detailText)")
                 if index < rows.count - 1 { Divider() }
             }
         }
@@ -450,7 +450,7 @@ public struct PostMatchView: View {
 
     private func factTitle(_ event: MatchEvent) -> String {
         if event.type == .substitution || event.type == .woodwork || event.type == .shotOnTarget { return event.shortText }
-        if event.type == .commentary { return String(event.shortText.dropFirst(AppearanceMilestones.prefix.count + 2)) }
+        if event.type == .commentary { return AppearanceMilestones.title(event) }
         return playerName(event.playerId) ?? event.shortText
     }
 
