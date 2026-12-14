@@ -7382,8 +7382,8 @@ public final class GameState: Codable {
         self.pendingRecordMoment = try container.decodeIfPresent(ClubRecordMoment.self, forKey: .pendingRecordMoment)
         self.clubRecords = try container.decodeIfPresent(ClubRecords.self, forKey: .clubRecords) ?? ClubRecords()
         self.loanBans = try container.decodeIfPresent([UUID: String].self, forKey: .loanBans) ?? [:]
-        self.playStats = try container.decodeIfPresent(PlayStats.self, forKey: .playStats)
-            ?? PlayStats(history: manager.careerHistory)
+        let savedPlayStats = try container.decodeIfPresent(PlayStats.self, forKey: .playStats)
+        self.playStats = savedPlayStats ?? PlayStats()
         self.dismissedTips = try container.decodeIfPresent([String].self, forKey: .dismissedTips) ?? []
         self.achievements = try container.decodeIfPresent([String: String].self, forKey: .achievements) ?? [:]
         self.pendingOwnerDecision = try container.decodeIfPresent(OwnerDecision.self, forKey: .pendingOwnerDecision)
@@ -7429,6 +7429,8 @@ public final class GameState: Codable {
         for idx in self.clubs.indices { self.clubs[idx].replaceLegacyStaff() }
         // Saves from before monthly instalments were paid TV money weekly up
         // to their date: count the months already behind them as paid.
+        // Saves from before play stats: seasons and matches from the record.
+        if savedPlayStats == nil { playStats = PlayStats(history: manager.careerHistory) }
         if centralInstalmentsPaid < 0 {
             centralInstalmentsPaid = Self.centralInstalmentsDue(on: season.currentDate) - 1
         }
