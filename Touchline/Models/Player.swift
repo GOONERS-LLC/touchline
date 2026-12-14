@@ -900,6 +900,12 @@ public struct LoanSpell: Codable, Hashable {
     public var buyOptionFee: Int?
     /// The borrowing club must sign him for this fee when the loan ends.
     public var obligationFee: Int?
+    /// Playing time promised in the talks (a LoanRole raw value).
+    public var promisedRole: String? = nil
+    /// The parent club may recall him in January if the promise is broken.
+    public var recallClause: Bool? = nil
+    /// His appearances this season when the loan began.
+    public var appsAtStart: Int? = nil
 
     public init(parentClubId: UUID, parentClubName: String, startDate: String, wageSharePercent: Int, loanFee: Int = 0,
                 buyOptionFee: Int? = nil, obligationFee: Int? = nil) {

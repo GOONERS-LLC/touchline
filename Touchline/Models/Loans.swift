@@ -52,7 +52,7 @@ extension GameState {
     }
 
     /// The minimum share of a loanee's wage the parent club insists on.
-    private func minimumWageShare(for player: Player) -> Int {
+    func minimumWageShare(for player: Player) -> Int {
         player.age <= 21 ? 50 : 75
     }
 
@@ -291,7 +291,7 @@ extension GameState {
     // MARK: - Mechanics
 
     /// Moves a player between clubs on loan, settling the fee.
-    private func moveOnLoan(playerId: UUID, fromIdx: Int, toIdx: Int, wageShare: Int, fee: Int,
+    func moveOnLoan(playerId: UUID, fromIdx: Int, toIdx: Int, wageShare: Int, fee: Int,
                             buyOption: Int? = nil, obligation: Int? = nil) -> Bool {
         guard fromIdx != toIdx, var player = clubs[fromIdx].removePlayer(withId: playerId) else { return false }
         player.transferStatus = nil
@@ -390,6 +390,7 @@ extension GameState {
     /// getting games to clubs where they will start.
     func processAILoans() {
         guard isTransferWindowOpen else { return }
+        recallBrokenPromiseLoans()
         requestUserLoansFromAI()
         guard Double.random(in: 0..<1) < 0.5 else { return }
         let userManages = gameMode == .manageClub
@@ -434,6 +435,7 @@ extension GameState {
     /// Summer: every loanee returns to his parent club. A young player who
     /// played regularly comes back a little better for the experience.
     func returnLoanedPlayers() {
+        judgeLoanPromises()
         var userReports: [String] = []
         let userId = userClubId
         for hostIdx in clubs.indices {

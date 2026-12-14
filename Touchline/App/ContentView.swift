@@ -3506,6 +3506,7 @@ private struct LoanActionsCard: View {
     let player: Player
     let club: Club
     @State private var showingDestinations = false
+    @State private var showingLoanTalks = false
     @State private var wageShare = 100
     @State private var terms: LoanTerms = .plain
     @State private var outcome: String?
@@ -3564,30 +3565,8 @@ private struct LoanActionsCard: View {
                 Text("\(club.name) would consider lending him out. Fee: \(gameState.loanFee(for: player) == 0 ? "none" : Player.formatCurrency(gameState.loanFee(for: player))).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Picker("Wage share", selection: $wageShare) {
-                    Text("50%").tag(50)
-                    Text("75%").tag(75)
-                    Text("100%").tag(100)
-                }
-                .pickerStyle(.segmented)
-                .accessibilityLabel("Share of his wages you will pay")
-                Picker("Purchase clause", selection: $terms) {
-                    ForEach(LoanTerms.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                if let fee = gameState.loanPurchaseFee(for: player, terms: terms) {
-                    Text(terms == .option ? "You may sign him for \(Player.formatCurrency(fee)) during the loan." : "You must sign him for \(Player.formatCurrency(fee)) when the loan ends.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                actionButton("Request Season Loan", icon: "hand.raised") {
-                    switch gameState.requestLoan(playerId: player.id, wageShare: wageShare, terms: terms) {
-                    case .agreed(let share, let fee):
-                        outcome = "Deal done: \(player.fullName) joins on loan (\(share)% wages\(fee > 0 ? ", \(Player.formatCurrency(fee)) fee" : "")."
-                    case .refused(let reason):
-                        outcome = reason
-                    }
-                }
+                actionButton("Negotiate a Loan", icon: "hand.raised") { showingLoanTalks = true }
+                    .accessibilityHint("Wage share, loan fee, playing time, a recall clause and a purchase clause")
             } else {
                 Text("\(club.name) consider him a first-team player and will not lend him out.")
                     .font(.caption)
@@ -3600,6 +3579,10 @@ private struct LoanActionsCard: View {
             }
         }
         .gfCard()
+        .sheet(isPresented: $showingLoanTalks) {
+            LoanNegotiationView(playerId: player.id)
+                .environment(gameState)
+        }
         .confirmationDialog("Loan \(player.fullName) to…", isPresented: $showingDestinations, titleVisibility: .visible) {
             let destinations = gameState.loanDestinations(forPlayerId: player.id)
             ForEach(destinations) { destination in

@@ -238,6 +238,11 @@ public final class GameState: Codable {
     var renewalCounters: [UUID: Int] = [:]
     /// The last wage he named in renewal talks: his next never goes above it.
     var renewalWageCounters: [UUID: Int] = [:]
+    /// Loan talks in progress this session: the parent club's last counter.
+    var loanCounters: [UUID: LoanCounter] = [:]
+    /// Clubs that will not lend to the user, by club id, for a season (its
+    /// year), after a playing-time promise was broken.
+    public var loanBans: [UUID: String] = [:]
 
     /// Where each club and player sits in `clubs`, for fast lookups. Never
     /// saved and never observed. Each entry is checked when used, and the
@@ -478,6 +483,8 @@ public final class GameState: Codable {
         winBonusPercent = other.winBonusPercent
         pendingRecordMoment = other.pendingRecordMoment
         clubRecords = other.clubRecords
+        loanBans = other.loanBans
+        loanCounters = other.loanCounters
         dismissedTips = other.dismissedTips
         achievements = other.achievements
         pendingOwnerDecision = other.pendingOwnerDecision
@@ -562,6 +569,8 @@ public final class GameState: Codable {
             pendingTakeover: pendingTakeover
         )
         snapshot.pendingSponsorOffers = pendingSponsorOffers
+        snapshot.loanBans = loanBans
+        snapshot.loanCounters = loanCounters
         snapshot.sponsorAgencyCooldown = sponsorAgencyCooldown
         snapshot.awaitingClubPurchase = awaitingClubPurchase
         snapshot.transferInstallments = transferInstallments
@@ -7196,6 +7205,7 @@ public final class GameState: Codable {
         case winBonusPercent
         case pendingRecordMoment
         case clubRecords
+        case loanBans
         case dismissedTips
         case achievements
         case pendingOwnerDecision
@@ -7263,6 +7273,7 @@ public final class GameState: Codable {
         try container.encode(winBonusPercent, forKey: .winBonusPercent)
         try container.encodeIfPresent(pendingRecordMoment, forKey: .pendingRecordMoment)
         try container.encode(clubRecords, forKey: .clubRecords)
+        try container.encode(loanBans, forKey: .loanBans)
         try container.encode(dismissedTips, forKey: .dismissedTips)
         try container.encode(achievements, forKey: .achievements)
         try container.encodeIfPresent(pendingOwnerDecision, forKey: .pendingOwnerDecision)
@@ -7331,6 +7342,7 @@ public final class GameState: Codable {
         self.winBonusPercent = try container.decodeIfPresent(Int.self, forKey: .winBonusPercent) ?? 0
         self.pendingRecordMoment = try container.decodeIfPresent(ClubRecordMoment.self, forKey: .pendingRecordMoment)
         self.clubRecords = try container.decodeIfPresent(ClubRecords.self, forKey: .clubRecords) ?? ClubRecords()
+        self.loanBans = try container.decodeIfPresent([UUID: String].self, forKey: .loanBans) ?? [:]
         self.dismissedTips = try container.decodeIfPresent([String].self, forKey: .dismissedTips) ?? []
         self.achievements = try container.decodeIfPresent([String: String].self, forKey: .achievements) ?? [:]
         self.pendingOwnerDecision = try container.decodeIfPresent(OwnerDecision.self, forKey: .pendingOwnerDecision)
