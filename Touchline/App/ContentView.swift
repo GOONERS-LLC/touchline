@@ -2027,6 +2027,7 @@ public struct TransferHubView: View {
 private struct ActiveOfferRow: View {
     @Environment(GameState.self) private var gameState
     let offer: TransferOffer
+    @State private var negotiatingLoan = false
 
     private var playerName: String {
         gameState.player(withId: offer.playerId)?.player.fullName ?? "Player"
@@ -2053,6 +2054,14 @@ private struct ActiveOfferRow: View {
                         gameState.acceptIncomingOffer(offerId: offer.id)
                     }
                     .buttonStyle(.borderedProminent)
+                    if offer.isLoan {
+                        Button("Negotiate") { negotiatingLoan = true }
+                            .buttonStyle(.bordered)
+                            .sheet(isPresented: $negotiatingLoan) {
+                                LoanNegotiationView(playerId: offer.playerId, lendOfferId: offer.id)
+                                    .environment(gameState)
+                            }
+                    }
                     Button("Reject", role: .destructive) {
                         gameState.rejectIncomingOffer(offerId: offer.id)
                     }
@@ -3530,6 +3539,12 @@ private struct LoanActionsCard: View {
                     Label("Option to buy: \(Player.formatCurrency(option))", systemImage: "signature")
                         .font(.caption.weight(.semibold))
                 }
+                if let role = loan.promisedRole {
+                    let time = gameState.loanPlayingTime(of: player, at: club)
+                    Label("Promised: \(role.lowercased())\(time.map { " · played \($0.apps) of \($0.matches)" } ?? "")\(loan.recallClause == true ? " · recall clause" : "")",
+                          systemImage: "person.badge.clock")
+                        .font(.caption.weight(.semibold))
+                }
                 if let obligation = loan.obligationFee {
                     Label("Obligation to buy: \(Player.formatCurrency(obligation)) when the loan ends", systemImage: "signature")
                         .font(.caption.weight(.semibold))
@@ -3549,7 +3564,7 @@ private struct LoanActionsCard: View {
                     actionButton("Recall \(player.lastName)", icon: "arrow.uturn.backward") {
                         outcome = gameState.recallLoanedPlayer(playerId: player.id)
                             ? "\(player.fullName) is back in your squad."
-                            : "Players can only be recalled while a transfer window is open."
+                            : (loan.recallClause == false ? "There is no recall clause in this loan. You can only recall him in a window if \(club.name) break their promise of games." : "Players can only be recalled while a transfer window is open.")
                     }
                 }
             } else if isUsersClub {

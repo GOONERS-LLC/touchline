@@ -324,3 +324,140 @@ extension GameState {
         return "\(start + 1)-\(String(format: "%02d", (start + 2) % 100))"
     }
 }
+
+// MARK: - Lending your players
+
+extension GameState {
+
+    /// What a club asking to borrow one of the user's players offered: the
+    /// share of his wages they would pay.
+    func loanRequestShare(_ offer: TransferOffer, wage: Int) -> Int {
+        wage > 0 ? min(100, (offer.offeredWage ?? wage) * 100 / wage) : 100
+    }
+
+    /// The user's terms for lending a player to a club that asked for him.
+    /// The borrowing club agrees, names its best terms (which only go up
+    /// towards yours, and are always accepted) or pulls out.
+    public func respondToLoanRequest(offerId: UUID, _ demand: LoanProposal) -> LoanReply {
+        guard let oIdx = pendingTransferOffers.firstIndex(where: { $0.id == offerId }) else {
+            return .refused("That request has gone.")
+        }
+        let offer = pendingTransferOffers[oIdx]
+        guard offer.isIncoming, offer.isLoan, offer.isLive else { return .refused("That request is no longer open.") }
+        guard isTransferWindowOpen else { return .refused("Loans can only be agreed while a transfer window is open.") }
+        guard let userIdx = clubs.firstIndex(where: { $0.isUserClub }),
+              let hostIdx = clubs.firstIndex(where: { $0.id == offer.toClubId }),
+              let player = clubs[userIdx].player(withId: offer.playerId), !player.isOnLoan else {
+            return .refused("That player is not available.")
+        }
+        guard clubs[userIdx].players.count > 16 else {
+            return .refused("You need at least 17 players to lend one out.")
+        }
+        let host = clubs[hostIdx]
+        let p = player.lastName
+        if loanCounters[offerId]?.walkedAway == true {
+            return .refused("\(host.name) have pulled out of the talks for \(p).")
+        }
+
+        // What they can pay: the wage room they have, and a fee from their budget.
+        let room = max(0, host.finances.wageBudget - host.totalWeeklyWageBill)
+        var maxShare = player.wage > 0 ? min(100, room * 100 / player.wage) : 100
+        maxShare = max(maxShare, loanRequestShare(offer, wage: player.wage))
+        let feeCap = max(0, min(host.finances.transferBudget, player.value / 8) / 10_000 * 10_000)
+        let starts = wouldStart(player, at: host)
+
+        // The promise they can make.
+        if demand.role == .starter && !starts {
+            return .refused("\(host.name) can't promise \(p) a starting place: he would not walk into their side. They could make him a regular.")
+        }
+        // Every clause has a price.
+        var share = maxShare
+        if demand.recallClause { share -= 5 }
+        if demand.role == .starter { share -= 5 }
+        var askPurchase: Int? = nil
+        switch demand.terms {
+        case .plain: break
+        case .option:
+            let most = player.value * 13 / 10 / 50_000 * 50_000
+            if demand.purchaseFee <= most { share += 5 } else { askPurchase = most }
+        case .obligation:
+            let most = player.value * 105 / 100 / 50_000 * 50_000
+            let canAfford = host.finances.balance + host.finances.transferBudget >= demand.purchaseFee
+            let wantsHim = Double(player.overall) >= host.startingXIAverageOverall - 2
+            if !wantsHim {
+                return .refused("\(host.name) like \(p), but not enough to commit to buying him. Try an option to buy, or no clause.")
+            }
+            if !canAfford || demand.purchaseFee > most { askPurchase = min(most, host.finances.balance + host.finances.transferBudget) / 50_000 * 50_000 }
+            else { share += 10 }
+        }
+        share = max(0, min(100, share))
+
+        let perPoint = max(1, player.wage * loanWeeksLeft / 100)
+        let theyCan = share * perPoint + feeCap
+        let youWant = min(100, max(0, demand.wageShare)) * perPoint + max(0, demand.fee)
+        let last = loanCounters[offerId]
+        let meetsCounter = last.map { demand.wageShare <= $0.wageShare && demand.fee <= $0.fee
+            && (($0.purchaseFee).map { demand.purchaseFee <= $0 } ?? true) } ?? false
+        let fits = demand.wageShare <= share && demand.fee <= feeCap && askPurchase == nil
+
+        if fits || meetsCounter {
+            guard moveOnLoan(playerId: player.id, fromIdx: userIdx, toIdx: hostIdx,
+                             wageShare: min(100, max(0, demand.wageShare)), fee: max(0, demand.fee),
+                             buyOption: demand.terms == .option ? demand.purchaseFee : nil,
+                             obligation: demand.terms == .obligation ? demand.purchaseFee : nil) else {
+                return .refused("The deal fell through.")
+            }
+            if let i = clubs[hostIdx].players.firstIndex(where: { $0.id == player.id }) {
+                clubs[hostIdx].players[i].loan?.promisedRole = demand.role.rawValue
+                clubs[hostIdx].players[i].loan?.recallClause = demand.recallClause
+                clubs[hostIdx].players[i].loan?.appsAtStart = clubs[hostIdx].players[i].seasonStats.appearances
+            }
+            pendingTransferOffers[oIdx].status = .completed
+            pendingTransferOffers[oIdx].weeksUntilResponse = 0
+            markOfferMailRead(offerId: offerId)
+            loanCounters[offerId] = nil
+            var clauses = ["\(host.name) pay \(demand.wageShare)% of his wages"]
+            if demand.fee > 0 { clauses.append("a \(Player.formatCurrency(demand.fee)) loan fee") }
+            clauses.append("he goes as a \(demand.role.rawValue.lowercased())")
+            clauses.append(demand.recallClause ? "you may recall him in a window" : "you can only recall him if they break their promise")
+            if demand.terms == .option { clauses.append("they may sign him for \(Player.formatCurrency(demand.purchaseFee))") }
+            if demand.terms == .obligation { clauses.append("they must sign him for \(Player.formatCurrency(demand.purchaseFee)) when the loan ends") }
+            addNews(headline: "\(player.fullName) Joins \(host.name) on Loan",
+                    body: "\(player.fullName) will play for \(host.name) until the end of the season. " + clauses.joined(separator: "; ") + ".",
+                    category: .transfer, sender: "Head of Loans")
+            return .agreed("Deal done. \(player.fullName) joins \(host.name) on loan: \(clauses.joined(separator: "; ")).")
+        }
+
+        let rounds = (last?.rounds ?? 0) + 1
+        if rounds > 4 || (rounds >= 2 && Double(youWant) > Double(theyCan) * 2.2) {
+            loanCounters[offerId] = LoanCounter(wageShare: share, fee: feeCap, purchaseFee: askPurchase, rounds: rounds, walkedAway: true)
+            pendingTransferOffers[oIdx].status = .withdrawn
+            pendingTransferOffers[oIdx].weeksUntilResponse = 0
+            markOfferMailRead(offerId: offerId)
+            return .refused("\(host.name) have pulled out. They will look for someone else.")
+        }
+
+        // Their best terms, never lower than last time.
+        var counterShare = min(share, max(0, demand.wageShare))
+        var counterFee = min(feeCap, max(0, demand.fee)) / 10_000 * 10_000
+        var counterPurchase = askPurchase
+        if let last {
+            counterShare = max(counterShare, last.wageShare)
+            counterFee = max(counterFee, last.fee)
+            if let lp = last.purchaseFee, let cp = counterPurchase { counterPurchase = max(cp, lp) }
+        }
+        loanCounters[offerId] = LoanCounter(wageShare: counterShare, fee: counterFee, purchaseFee: counterPurchase, rounds: rounds)
+
+        var reasons: [String] = []
+        if demand.wageShare > share { reasons.append("\(counterShare)% of his wages is all their budget allows") }
+        if demand.fee > feeCap { reasons.append(feeCap == 0 ? "they have no money for a loan fee" : "they can't go above \(Player.formatCurrency(feeCap)) as a fee") }
+        if let askPurchase { reasons.append("\(Player.formatCurrency(askPurchase)) is the most they would commit to buy him for") }
+        let joined = reasons.joined(separator: "; ")
+        let message = "\(host.name) offer \(counterShare)% of his wages"
+            + (counterFee > 0 ? " and a \(Player.formatCurrency(counterFee)) loan fee" : " and no loan fee")
+            + (counterPurchase.map { ", with the clause at \(Player.formatCurrency($0))" } ?? "")
+            + "." + (joined.isEmpty ? "" : " " + joined.prefix(1).uppercased() + String(joined.dropFirst()) + ".")
+            + (rounds >= 3 ? " They won't wait much longer." : "")
+        return .counter(wageShare: counterShare, fee: counterFee, purchaseFee: counterPurchase, message: message)
+    }
+}

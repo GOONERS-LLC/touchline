@@ -131,6 +131,9 @@ extension GameState {
               let userId = userClubId,
               let parentIdx = clubs.firstIndex(where: { $0.id == userId }),
               let hostIdx = clubs.firstIndex(where: { $0.player(withId: playerId)?.loan?.parentClubId == userId }),
+              let current = clubs[hostIdx].player(withId: playerId),
+              // Agreed without a recall clause: only if they broke their promise.
+              current.loan?.recallClause != false || loanPromiseBroken(current, at: clubs[hostIdx]),
               var player = clubs[hostIdx].removePlayer(withId: playerId) else { return false }
         player.loan = nil
         clubs[parentIdx].addPlayer(player)

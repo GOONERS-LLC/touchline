@@ -14,6 +14,10 @@ struct LoanNegotiationView: View {
     @Environment(GameState.self) private var gameState
     @Environment(\.dismiss) private var dismiss
     let playerId: UUID
+    /// Set when a club asked to borrow one of your players: you set the terms.
+    var lendOfferId: UUID? = nil
+    private var lending: Bool { lendOfferId != nil }
+    private var talksKey: UUID { lendOfferId ?? playerId }
 
     @State private var wageShare: Double = 75
     @State private var fee: Double = 0
@@ -40,16 +44,21 @@ struct LoanNegotiationView: View {
                         LabeledContent("Club", value: club.name)
                         LabeledContent("His wage", value: "\(Player.formatCurrency(player.wage))/w")
                         LabeledContent("Weeks left in the season", value: "\(gameState.loanWeeksLeft)")
+                        if lending, let offer = gameState.pendingTransferOffers.first(where: { $0.id == lendOfferId }),
+                           let host = gameState.club(withId: offer.toClubId) {
+                            LabeledContent("Asking club", value: host.name)
+                            LabeledContent("Their first offer", value: "\(gameState.loanRequestShare(offer, wage: player.wage))% of his wages")
+                        }
                     }
 
                     Section(header: Text("Wages"),
-                            footer: Text("You pay \(Player.formatCurrency(weekly)) a week, about \(Player.formatCurrency(weekly * gameState.loanWeeksLeft)) over the loan.")) {
-                        GFValueSlider(value: $wageShare, step: 5, range: 0...100, label: "Share of his wages") { "\(Int($0))%" }
+                            footer: Text("\(lending ? "They pay" : "You pay") \(Player.formatCurrency(weekly)) a week, about \(Player.formatCurrency(weekly * gameState.loanWeeksLeft)) over the loan.")) {
+                        GFValueSlider(value: $wageShare, step: 5, range: 0...100, label: lending ? "Share of his wages they pay" : "Share of his wages you pay") { "\(Int($0))%" }
                             .buttonStyle(.borderless)
                     }
 
                     Section(header: Text("Loan fee"),
-                            footer: Text(gameState.askedLoanFee(for: player) == 0
+                            footer: Text(lending ? "What they pay you up front. Smaller clubs have little to spare." : gameState.askedLoanFee(for: player) == 0
                                          ? "His club don't usually charge a fee for him. A fee can make up for a smaller wage share."
                                          : "His club usually ask about \(Player.formatCurrency(gameState.askedLoanFee(for: player))). A bigger fee can make up for a smaller wage share.")) {
                         GFValueSlider(value: $fee, step: 10_000, range: 0...feeCeiling(player), label: "Loan fee") {
@@ -58,14 +67,16 @@ struct LoanNegotiationView: View {
                         .buttonStyle(.borderless)
                     }
 
-                    Section(header: Text("Playing time"), footer: Text(role.detail)) {
+                    Section(header: Text(lending ? "Playing time they promise" : "Playing time you promise"), footer: Text(lending ? "If they promise games and don't give them, you can recall him in a window." : role.detail)) {
                         Picker("Promise", selection: $role) {
                             ForEach(LoanRole.allCases) { Text($0.rawValue).tag($0) }
                         }
                         .pickerStyle(.segmented)
                         .accessibilityLabel("Playing time promised")
-                        Toggle("January recall clause", isOn: $recallClause)
-                            .accessibilityHint("Lets his club take him back in January if he is not getting the games you promised. They ask for less in return.")
+                        Toggle(lending ? "Recall clause" : "January recall clause", isOn: $recallClause)
+                            .accessibilityHint(lending
+                                ? "Lets you take him back while a window is open. They pay a little less for it."
+                                : "Lets his club take him back in January if he is not getting the games you promised. They ask for less in return.")
                     }
 
                     Section(header: Text("Purchase clause"), footer: Text(clauseFooter(player))) {
@@ -124,15 +135,21 @@ struct LoanNegotiationView: View {
         }
     }
 
-    private var isWalkedAway: Bool { gameState.loanCounter(for: playerId)?.walkedAway == true && !done }
+    private var isWalkedAway: Bool { gameState.loanCounter(for: talksKey)?.walkedAway == true && !done }
 
     private func setUp() {
         guard let player = located?.player else { return }
         wageShare = Double(gameState.minimumWageShare(for: player))
         fee = Double(gameState.askedLoanFee(for: player))
         role = player.age <= 21 ? .starter : .regular
+        if lending, let offer = gameState.pendingTransferOffers.first(where: { $0.id == lendOfferId }) {
+            wageShare = Double(max(gameState.loanRequestShare(offer, wage: player.wage), 50))
+            fee = 0
+            role = .regular
+            recallClause = true
+        }
         // Talks already under way open on their last terms.
-        if let last = gameState.loanCounter(for: playerId) {
+        if let last = gameState.loanCounter(for: talksKey) {
             wageShare = Double(last.wageShare)
             fee = Double(last.fee)
         }
@@ -148,6 +165,13 @@ struct LoanNegotiationView: View {
     }
 
     private func clauseFooter(_ player: Player) -> String {
+        if lending {
+            switch terms {
+            case .plain: return "No clause: he comes back to you in the summer."
+            case .option: return "They may sign him at this fee during the loan. Clubs pay a little more for the chance."
+            case .obligation: return "They must sign him at this fee when the loan ends. Only clubs that want him and can afford it agree."
+            }
+        }
         switch terms {
         case .plain: return "No clause: he goes back in the summer."
         case .option:
@@ -168,7 +192,8 @@ struct LoanNegotiationView: View {
     private func submit() {
         let offer = LoanProposal(wageShare: Int(wageShare), fee: Int(fee), role: role, recallClause: recallClause,
                                  terms: terms, purchaseFee: Int(purchaseFee))
-        let answer = gameState.proposeLoan(playerId: playerId, offer)
+        let answer = lendOfferId.map { gameState.respondToLoanRequest(offerId: $0, offer) }
+            ?? gameState.proposeLoan(playerId: playerId, offer)
         reply = answer
         if case .agreed = answer {
             done = true

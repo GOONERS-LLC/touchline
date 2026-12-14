@@ -405,15 +405,20 @@ struct MailRow: View {
         let playerName = gameState.player(withId: offer.playerId)?.player.fullName ?? "the player"
         if offer.isIncoming {
             HStack(spacing: 10) {
-                if !offer.isLoan {
-                    Button {
-                        negotiatingOfferId = offer.id
-                    } label: {
-                        Text("Negotiate").font(.gfLabel(13)).textCase(.uppercase)
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(.white)
-                    .sheet(isPresented: Binding(get: { negotiatingOfferId == offer.id }, set: { if !$0 { negotiatingOfferId = nil } })) {
+                Button {
+                    negotiatingOfferId = offer.id
+                } label: {
+                    Text("Negotiate").font(.gfLabel(13)).textCase(.uppercase)
+                }
+                .buttonStyle(.bordered)
+                .tint(.white)
+                .accessibilityHint(offer.isLoan ? "Set the wage share, fee, playing time and clauses for lending him" : "")
+                .sheet(isPresented: Binding(get: { negotiatingOfferId == offer.id }, set: { if !$0 { negotiatingOfferId = nil } })) {
+                    if offer.isLoan {
+                        // You set the terms; the asking club answers.
+                        LoanNegotiationView(playerId: offer.playerId, lendOfferId: offer.id)
+                            .environment(gameState)
+                    } else {
                         IncomingNegotiationView(offerId: offer.id)
                     }
                 }
