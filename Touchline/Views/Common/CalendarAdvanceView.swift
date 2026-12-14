@@ -3,8 +3,8 @@
 //  Touchline
 //
 //  The animated calendar shown when the manager presses Continue: the days
-//  tick by one at a time on a week strip, with results and news appearing
-//  as they happen, until match day arrives. Skip jumps straight there.
+//  tick by one at a time on a week strip with a progress bar, and nothing
+//  else (no results or news), until match day arrives. Skip jumps straight there.
 //
 
 import SwiftUI
@@ -17,19 +17,11 @@ struct CalendarAdvanceView: View {
     @State private var currentDate = ""
     @State private var startDate = ""
     @State private var targetDate = ""
-    @State private var events: [FeedEvent] = []
     @State private var seenNews: Set<UUID> = []
     @State private var arrived = false
     @State private var finished = false
     /// Important new mail the calendar has stopped for.
     @State private var pausedMail: [NewsItem] = []
-
-    private struct FeedEvent: Identifiable, Equatable {
-        let id = UUID()
-        let icon: String
-        let text: String
-        let highlight: Bool
-    }
 
     private static let parser: DateFormatter = {
         let f = DateFormatter()
@@ -55,7 +47,6 @@ struct CalendarAdvanceView: View {
                 .tint(Color.accentColor)
                 .animation(.easeInOut(duration: 0.25), value: progress)
                 .accessibilityLabel("Progress to match day")
-            feed
             Spacer(minLength: 0)
             Button {
                 skip()
@@ -180,26 +171,6 @@ struct CalendarAdvanceView: View {
         .accessibilityLabel("Today is \(longDate(currentDate)). Match day is \(longDate(targetDate)).")
     }
 
-    private var feed: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(events.prefix(7)) { event in
-                HStack(spacing: 10) {
-                    Image(systemName: event.icon).accessibilityHidden(true)
-                        .frame(width: 22)
-                        .foregroundStyle(event.highlight ? Color.accentColor : .secondary)
-                    Text(event.text)
-                        .font(.subheadline)
-                        .fontWeight(event.highlight ? .semibold : .regular)
-                        .lineLimit(2)
-                    Spacer(minLength: 0)
-                }
-                .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(.easeOut(duration: 0.3), value: events)
-    }
-
     // MARK: - Driving the calendar
 
     private func run() async {
@@ -208,7 +179,7 @@ struct CalendarAdvanceView: View {
         targetDate = gameState.nextUserFixture?.date ?? currentDate
         seenNews = Set(gameState.news.map { $0.id })
         while !finished && !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(180))
+            try? await Task.sleep(for: .milliseconds(120))
             // Hold the calendar while new mail is open.
             while !pausedMail.isEmpty && !finished && !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(200))
@@ -265,39 +236,18 @@ struct CalendarAdvanceView: View {
         onFinish(reachedMatch)
     }
 
-    /// New inbox items and the day's results in the user's competitions.
+    /// The calendar shows no results or news: only important new mail is
+    /// picked out, to pause on when that setting is on. New mail sits at
+    /// the top of the inbox, so only the unseen head is read.
     private func collectEvents() {
-        var fresh: [FeedEvent] = []
-        if let uid = gameState.userClubId,
-           let league = gameState.leagues.first(where: { $0.clubIds.contains(uid) }) {
-            let today = gameState.season.currentDate
-            let results = gameState.season.fixtures.filter {
-                $0.isPlayed && $0.date == today && $0.competition == league.name
-            }
-            for fixture in results.prefix(4) {
-                guard let r = fixture.result else { continue }
-                let home = gameState.club(withId: fixture.homeClubId)?.name ?? "?"
-                let away = gameState.club(withId: fixture.awayClubId)?.name ?? "?"
-                fresh.append(FeedEvent(icon: "sportscourt", text: "\(home) \(r.homeGoals)-\(r.awayGoals) \(away)", highlight: false))
-            }
-            if results.count > 4 {
-                fresh.append(FeedEvent(icon: "ellipsis", text: "\(results.count - 4) more \(league.name) results", highlight: false))
-            }
-        }
+        guard gameState.matchSettings.pauseCalendarForMail, !finished else { return }
         var important: [NewsItem] = []
-        for item in gameState.news where !seenNews.contains(item.id) {
+        for item in gameState.news {
+            if seenNews.contains(item.id) { break }
             seenNews.insert(item.id)
-            fresh.append(FeedEvent(icon: item.category.iconName, text: item.headline,
-                                   highlight: item.transferOfferId != nil || item.category == .transfer))
             if isImportant(item) { important.append(item) }
         }
-        if gameState.matchSettings.pauseCalendarForMail && !important.isEmpty && !finished {
-            pausedMail = important
-        }
-        if !fresh.isEmpty {
-            events.insert(contentsOf: fresh, at: 0)
-            if events.count > 20 { events.removeLast(events.count - 20) }
-        }
+        if !important.isEmpty { pausedMail = important }
     }
 
     // MARK: - Date helpers

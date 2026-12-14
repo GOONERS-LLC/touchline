@@ -10,7 +10,10 @@ import SwiftUI
 
 struct HistoryView: View {
     @Environment(GameState.self) private var gameState
-    @State private var section: Section = .trophies
+    @State private var chosenSection: Section = .trophies
+    /// Set by the Club screen, whose own tabs pick the section.
+    var fixedSection: Section? = nil
+    private var section: Section { fixedSection ?? chosenSection }
     @State private var competition: String = ""
 
     enum Section: String, CaseIterable, Identifiable {
@@ -27,9 +30,11 @@ struct HistoryView: View {
 
     var body: some View {
         List {
-            GFTabs(selection: $section, compact: true)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            if fixedSection == nil {
+                GFTabs(selection: $chosenSection, compact: true)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            }
 
             switch section {
             case .trophies: trophies

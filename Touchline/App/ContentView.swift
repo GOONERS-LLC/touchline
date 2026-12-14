@@ -64,25 +64,25 @@ public struct ContentView: View {
             case .managerProfile:
                 ManagerProfileView()
             case .staff:
-                if isOwner { OwnerCareerTabView() } else { StaffView() }
+                if isOwner { OwnerCareerTabView() } else { ClubHubView(area: .squad, page: .staff) }
             case .dashboard, .fixtures, .results:
                 if isOwner { OwnerCareerTabView() } else { DashboardView() }
             case .news:
                 NewsFeedView()
             case .history:
-                HistoryView()
+                if isOwner { HistoryView() } else { ClubHubView(area: .trophies) }
             case .squad:
-                if isOwner { OwnerCareerTabView() } else { SquadView().hubScreen("Squad") }
+                if isOwner { OwnerCareerTabView() } else { ClubHubView(area: .squad) }
             case .tactics:
-                if isOwner { OwnerCareerTabView() } else { TacticsView().hubScreen("Tactics") }
+                if isOwner { OwnerCareerTabView() } else { TacticsView().hubScreen("Tactics", backTo: .squad, backTitle: "Squad") }
             case .standings:
                 StandingsView().hubScreen("League Table")
             case .transferHub, .playerSearch:
                 if isOwner { OwnerCareerTabView() } else { TransferHubView().hubScreen("Transfers") }
             case .training:
-                if isOwner { OwnerCareerTabView() } else { TrainingView() }
+                if isOwner { OwnerCareerTabView() } else { ClubHubView(area: .training) }
             case .finances:
-                FinancesView()
+                if isOwner { FinancesView() } else { ClubHubView(area: .finances) }
             case .matchDay:
                 MatchDayView()
             case .liveMatch:
@@ -100,7 +100,7 @@ public struct ContentView: View {
             case .europeanCompetitions:
                 EuropeanCompetitionsView()
             case .youthAcademy:
-                YouthAcademyView()
+                if isOwner { YouthAcademyView() } else { ClubHubView(area: .squad, page: .youth) }
             case .international:
                 InternationalHubView()
             case .playerDetail(let playerId):
@@ -789,7 +789,10 @@ private struct ManagerReadinessMetric: View {
 public struct SquadView: View {
     @Environment(GameState.self) private var gameState
     @State private var showFullSquad = true
-    @State private var section: SquadSection = .lineup
+    @State private var chosenSection: SquadSection = .lineup
+    /// Set by the Club screen, whose own tabs pick the section.
+    var fixedSection: SquadSection? = nil
+    private var section: SquadSection { fixedSection ?? chosenSection }
 
     enum SquadSection: String, CaseIterable { case lineup = "Lineup", players = "Players", contracts = "Contracts", loans = "Loans" }
 
@@ -804,7 +807,9 @@ public struct SquadView: View {
         ScrollView {
             if let club = gameState.userClub {
                 VStack(spacing: 12) {
-                    GFTabs(selection: $section, compact: true)
+                    if fixedSection == nil {
+                        GFTabs(selection: $chosenSection, compact: true)
+                    }
                     switch section {
                     case .lineup:
                         Text("XI \(String(format: "%.1f", club.startingXIAverageOverall)) · Squad \(String(format: "%.1f", club.squadAverageOverall)) · Injured \(club.injuredPlayers.count)")
@@ -1356,6 +1361,10 @@ extension TacticsView {
 public struct TrainingView: View {
     @Environment(GameState.self) private var gameState
     @State private var message: String?
+    /// Which part to show: the Club screen splits training into tabs.
+    enum Part { case all, session, teamTalk, facilities }
+    var part: Part = .all
+    private func shows(_ p: Part) -> Bool { part == .all || part == p }
 
     private var isAvailable: Bool {
         gameState.lastTrainingWeek != gameState.season.currentWeek
@@ -1364,6 +1373,7 @@ public struct TrainingView: View {
     public var body: some View {
         List {
             if let club = gameState.userClub {
+                if shows(.session) {
                 Section("This Week's Session") {
                     HStack {
                         Label(isAvailable ? "Session available" : "Session complete", systemImage: isAvailable ? "checkmark.circle.fill" : "lock.fill")
@@ -1404,6 +1414,15 @@ public struct TrainingView: View {
                     }
                 }
 
+                Section("Squad Pulse") {
+                    let healthy = club.players.filter { $0.injury == nil }
+                    LabeledContent("Healthy players", value: "\(healthy.count) / \(club.players.count)")
+                    LabeledContent("Average fitness", value: "\(average(healthy.map(\.matchFitness)))%")
+                    LabeledContent("Average sharpness", value: "\(average(healthy.map(\.sharpness)))%")
+                }
+                }
+
+                if shows(.teamTalk) {
                 Section("Pre-Match Team Talk") {
                     Text("Choose one message for the next match. It applies once when the match begins.")
                         .font(.caption)
@@ -1428,7 +1447,9 @@ public struct TrainingView: View {
                         .accessibilityHint(style.effectSummary)
                     }
                 }
+                }
 
+                if shows(.facilities) {
                 Section(header: Text("Facilities"),
                         footer: Text("Better training facilities mean players improve during the season, month by month, as well as in the summer. Good form helps too.")) {
                     ForEach(FacilityKind.allCases) { kind in
@@ -1450,6 +1471,8 @@ public struct TrainingView: View {
                         }
                     }
                     // The ground itself: more seats, more gate money every home game.
+                    // The Club screen has its own Stadium tab with a seats slider.
+                    if part == .all {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text("Stadium").fontWeight(.semibold)
@@ -1464,13 +1487,8 @@ public struct TrainingView: View {
                         }
                         .font(.subheadline)
                     }
+                    }
                 }
-
-                Section("Squad Pulse") {
-                    let healthy = club.players.filter { $0.injury == nil }
-                    LabeledContent("Healthy players", value: "\(healthy.count) / \(club.players.count)")
-                    LabeledContent("Average fitness", value: "\(average(healthy.map(\.matchFitness)))%")
-                    LabeledContent("Average sharpness", value: "\(average(healthy.map(\.sharpness)))%")
                 }
             } else {
                 ContentUnavailableView("No Squad", systemImage: "figure.run", description: Text("Take charge of a club before planning training."))
@@ -4256,6 +4274,10 @@ public struct SettingsView: View {
 
 public struct FinancesView: View {
     @Environment(GameState.self) private var gameState
+    /// Which part to show: the Club screen splits the money into tabs.
+    enum Part { case all, overview, tickets, stadium }
+    var part: Part = .all
+    private func shows(_ p: Part) -> Bool { part == .all || part == p }
     /// Seats for the planned new stand (0 = the club's default).
     @State private var newSeats: Double = 0
     @State private var stadiumMessage: String?
@@ -4265,6 +4287,7 @@ public struct FinancesView: View {
             if let club = gameState.userClub {
                 let f = club.finances
 
+                if shows(.overview) {
                 Section(header: Text("Club Reputation"),
                         footer: Text("Reputation sets the club's income (sponsors, merchandise and TV share), how full the ground is and what tickets cost, who will sign: stars will not drop to a much smaller club, and players at bigger clubs want more money to join. It also sets the board's target for the season, since a bigger club is expected to finish higher. It rises when you finish above where the club is expected to, win trophies and go far in Europe, and falls when you finish below.")) {
                     row("Reputation", "\(club.reputation) of 100 · \(StatureWords.club(club.reputation))")
@@ -4295,6 +4318,9 @@ public struct FinancesView: View {
                     row("Merchandise", Player.formatCurrency(f.merchandiseIncome))
                 }
 
+                }
+
+                if shows(.tickets) {
                 Section(header: Text("Tickets"),
                         footer: Text("Dearer tickets earn more per seat but leave seats empty. Cheaper tickets fill the ground and earn less per fan.")) {
                     row("Ticket Price", Player.formatCurrency(f.effectiveTicketPrice))
@@ -4327,6 +4353,9 @@ public struct FinancesView: View {
                     row("Sold This Season", f.seasonTicketsSold.map { $0.formatted() } ?? "None yet")
                 }
 
+                }
+
+                if shows(.stadium) {
                 Section(header: Text("Stadium"),
                         footer: Text("A new stand costs £2m of groundwork plus about \(club.leagueTier.level == 1 ? "£10,000" : "£6,500") a seat, paid from the bank balance. The board only builds when the ground is at least 75% full.")) {
                     row("Ground", club.stadium)
@@ -4350,6 +4379,9 @@ public struct FinancesView: View {
                     }
                 }
 
+                }
+
+                if shows(.overview) {
                 Section(header: Text("Facilities"),
                         footer: Text("Running costs: \(Player.formatCurrency(club.weeklyFacilityUpkeep))/w. Upgrades are paid from the bank balance.")) {
                     NavigationLink { OwnerFacilityView(area: .training) } label: {
@@ -4362,6 +4394,7 @@ public struct FinancesView: View {
                         row("Medical Centre", "\(club.medicalFacilityLevel) / 5")
                     }
                     row("Squad Size", "\(club.players.count)")
+                }
                 }
             } else {
                 Text("Take charge of a club to view its finances.")

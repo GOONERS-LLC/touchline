@@ -18,6 +18,9 @@ struct HubScreenModifier: ViewModifier {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isPresented) private var isPresented
     let title: String
+    /// Where the back button goes when this is a whole screen.
+    var backTo: AppScreen = .dashboard
+    var backTitle = "Home"
 
     func body(content: Content) -> some View {
         content
@@ -32,14 +35,14 @@ struct HubScreenModifier: ViewModifier {
                         // one step. Otherwise it is a whole screen: go home.
                         // Setting the screen alone did nothing when it was
                         // already Home underneath.
-                        if isPresented { dismiss() } else { gameState.currentScreen = .dashboard }
+                        if isPresented { dismiss() } else { gameState.currentScreen = backTo }
                     } label: {
                         HStack(spacing: 3) {
                             Image(systemName: "chevron.left").accessibilityHidden(true)
-                            Text("Home")
+                            Text(backTitle)
                         }
                     }
-                    .accessibilityLabel("Back to home")
+                    .accessibilityLabel("Back to \(backTitle.lowercased())")
                 }
             }
     }
@@ -54,20 +57,37 @@ struct HomeBackButton: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isPresented) private var isPresented
 
+    @Environment(\.inClubHub) private var inClubHub
+
     var body: some View {
-        Button {
-            if isPresented { dismiss() } else { gameState.currentScreen = .dashboard }
-        } label: {
-            HStack(spacing: 3) {
-                Image(systemName: "chevron.left").accessibilityHidden(true)
-                Text("Back")
+        // Inside the Club screen the hub's own Home button is the way out.
+        if !inClubHub {
+            Button {
+                if isPresented { dismiss() } else { gameState.currentScreen = .dashboard }
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "chevron.left").accessibilityHidden(true)
+                    Text("Back")
+                }
             }
         }
     }
 }
 
+private struct InClubHubKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// True for a screen shown as a tab of the Club screen.
+    var inClubHub: Bool {
+        get { self[InClubHubKey.self] }
+        set { self[InClubHubKey.self] = newValue }
+    }
+}
+
 extension View {
-    func hubScreen(_ title: String) -> some View { modifier(HubScreenModifier(title: title)) }
+    func hubScreen(_ title: String, backTo: AppScreen = .dashboard, backTitle: String = "Home") -> some View {
+        modifier(HubScreenModifier(title: title, backTo: backTo, backTitle: backTitle))
+    }
 }
 
 /// A small square tile: icon over a short caption, optional badge.
@@ -196,6 +216,9 @@ public struct DashboardView: View {
     @Environment(GameState.self) private var gameState
     @State private var showingCalendar = false
     @State private var showingDeadline = false
+    @State private var pushed: HomePush?
+
+    enum HomePush: Hashable { case calendar, competitions, manager }
 
     public var body: some View {
         ScrollView {
@@ -283,6 +306,13 @@ public struct DashboardView: View {
                 .accessibilityLabel("Main menu")
             }
         }
+        .navigationDestination(item: $pushed) { destination in
+            switch destination {
+            case .calendar: CalendarSimView().hubScreen("Calendar")
+            case .competitions: CompetitionsHubView()
+            case .manager: ManagerHubView()
+            }
+        }
         .fullScreenCover(isPresented: Binding(get: { gameState.showingSeasonReview },
                                               set: { gameState.showingSeasonReview = $0 })) {
             if let review = gameState.lastSeasonReview {
@@ -354,46 +384,17 @@ public struct DashboardView: View {
         HubGrid {
             Group {
                 tile("Inbox", "tray.full.fill", .mailbox, badge: gameState.unreadMailCount)
-                tile("Squad", "person.3.fill", .squad)
+                // Squad, training, finances and trophies, as tabs.
+                tile("Club", "building.2.fill", .squad)
                 tile("Transfers", "arrow.left.arrow.right", .transferHub)
-                tile("Training", "figure.run", .training)
-                NavigationLink { CalendarSimView() } label: { HubTile(title: "Calendar", icon: "calendar") }
-                NavigationLink {
-                    HubGroupView(title: "Competitions", rows: [
-                        .screen("League Table", "list.number", .standings),
-                        .screen("Fixtures & Results", "calendar", .matchHistory),
-                        .screen("Europe", "star.circle.fill", .europeanCompetitions),
-                        .screen("News", "newspaper.fill", .news)
-                    ])
-                } label: { HubTile(title: "Competitions", icon: "list.number") }
-                NavigationLink {
-                    HubGroupView(title: "Club", rows: [
-                        .trophyCabinet,
-                        .screen("History & Records", "book.fill", .history),
-                        .screen("Finances", "sterlingsign.circle.fill", .finances),
-                        .screen("Staff", "person.2.badge.gearshape.fill", .staff),
-                        .screen("Youth Academy", "figure.and.child.holdinghands", .youthAcademy),
-                        .board
-                    ])
-                } label: { HubTile(title: "Club", icon: "building.2.fill") }
-                NavigationLink {
-                    List {
-                        NavigationLink {
-                            ManagerProfileView(fromManagerHub: true)
-                        } label: {
-                            Label("My Profile", systemImage: "person.crop.circle")
-                        }
-                        NavigationLink {
-                            JobOffersView(fromManagerHub: true)
-                        } label: {
-                            Label(gameState.jobOffers.isEmpty ? "Job Offers" : "Job Offers (\(gameState.jobOffers.count))",
-                                  systemImage: "briefcase.fill")
-                        }
-                    }
-                    .stadiumBackground()
-                    .navigationTitle("Manager")
-                    .navigationBarTitleDisplayMode(.inline)
-                } label: { HubTile(title: "Manager", icon: "person.crop.circle", badge: gameState.jobOffers.count) }
+                // Pushed with navigationDestination, not a NavigationLink
+                // inside the lazy grid: links in a lazy grid could leave the
+                // pushed screen with a back button that did nothing.
+                Button { pushed = .calendar } label: { HubTile(title: "Calendar", icon: "calendar") }
+                Button { pushed = .competitions } label: { HubTile(title: "Competitions", icon: "list.number") }
+                Button { pushed = .manager } label: {
+                    HubTile(title: "Manager", icon: "person.crop.circle", badge: gameState.jobOffers.count)
+                }
             }
         }
     }

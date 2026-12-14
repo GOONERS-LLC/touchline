@@ -658,42 +658,25 @@ public struct PostMatchView: View {
 
     @ViewBuilder
     private func elsewhereCard(fixture: Fixture) -> some View {
-        let others = otherResultsThisWeek(for: fixture)
-        // Your own result first, highlighted, above the rest of the round.
-        if let res = fixture.result,
-           let home = gameState.club(withId: fixture.homeClubId),
-           let away = gameState.club(withId: fixture.awayClubId) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("YOUR RESULT").font(.gfLabel(12)).foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                HStack {
-                    Text(home.name)
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                    Text(res.scoreLine)
-                        .font(.headline.weight(.heavy).monospacedDigit())
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 4)
-                        .background(Color.accentColor.opacity(0.35), in: Capsule())
-                    Text(away.name)
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .gfCard()
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Your result: \(home.name) \(res.homeGoals), \(away.name) \(res.awayGoals)")
-        }
-        if !others.isEmpty {
+        // Your result is the top row of the round's results, in the same
+        // style as the rest (bold), not a separate card above them.
+        let mine: (fixture: Fixture, homeName: String, awayName: String, result: MatchResult)? = {
+            guard let res = fixture.result,
+                  let home = gameState.club(withId: fixture.homeClubId),
+                  let away = gameState.club(withId: fixture.awayClubId) else { return nil }
+            return (fixture, home.name, away.name, res)
+        }()
+        let entries = (mine.map { [$0] } ?? []) + otherResultsThisWeek(for: fixture)
+        if !entries.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Button {
                     withAnimation(.snappy) { showElsewhere.toggle() }
                 } label: {
                     HStack {
                         Image(systemName: "list.bullet.rectangle.portrait").accessibilityHidden(true).foregroundStyle(Color.accentColor)
-                        Text("Elsewhere in Matchweek \(gameState.leagueRound(of: fixture))").font(.headline)
+                        Text("Matchweek \(gameState.leagueRound(of: fixture)) Results").font(.headline)
                         Spacer()
-                        Text("\(others.count)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                        Text("\(entries.count)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                         Image(systemName: "chevron.down").accessibilityHidden(true)
                             .rotationEffect(.degrees(showElsewhere ? 180 : 0))
                             .foregroundStyle(.secondary)
@@ -701,22 +684,25 @@ public struct PostMatchView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint(showElsewhere ? "Hides the other results" : "Shows the other results")
+                .accessibilityHint(showElsewhere ? "Hides the results" : "Shows the results")
                 if showElsewhere {
-                    ForEach(others, id: \.fixture.id) { entry in
+                    ForEach(entries, id: \.fixture.id) { entry in
+                        let isMine = entry.fixture.id == fixture.id
                         HStack {
                             Text(entry.homeName)
-                                .font(.subheadline)
+                                .font(.subheadline.weight(isMine ? .bold : .regular))
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                             Text(entry.result.scoreLine)
                                 .font(.subheadline.weight(.bold).monospacedDigit())
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 3)
-                                .background(Color(UIColor.tertiarySystemGroupedBackground), in: Capsule())
+                                .background(isMine ? Color.accentColor.opacity(0.35) : Color(UIColor.tertiarySystemGroupedBackground), in: Capsule())
                             Text(entry.awayName)
-                                .font(.subheadline)
+                                .font(.subheadline.weight(isMine ? .bold : .regular))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(isMine ? "Your result: " : "")\(entry.homeName) \(entry.result.homeGoals), \(entry.awayName) \(entry.result.awayGoals)")
                         .transition(.opacity.combined(with: .move(edge: .top)))
                     }
                 }
