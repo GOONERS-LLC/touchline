@@ -76,7 +76,7 @@ enum CommentaryLines {
     // MARK: - Saves
 
     static func bigSave(keeper: Player, shooter: Player, keeperClub: Club) -> [String] {
-        quiet ? [""] : bigSaveBase(keeper: keeper, shooter: shooter, keeperClub: keeperClub) + MoreLines.bigSave(keeper: keeper, shooter: shooter, keeperClub: keeperClub) + EvenMoreLines.bigSave(keeper: keeper, shooter: shooter, keeperClub: keeperClub)
+        quiet ? [""] : bigSaveBase(keeper: keeper, shooter: shooter, keeperClub: keeperClub) + MoreLines.bigSave(keeper: keeper, shooter: shooter, keeperClub: keeperClub) + EvenMoreLines.bigSave(keeper: keeper, shooter: shooter, keeperClub: keeperClub) + MegaLines.bigSave(keeper: keeper, shooter: shooter, keeperClub: keeperClub)
     }
 
     static func bigSaveBase(keeper: Player, shooter: Player, keeperClub: Club) -> [String] {
@@ -111,7 +111,7 @@ enum CommentaryLines {
     }
 
     static func goodSave(keeper: Player, shooter: Player) -> [String] {
-        quiet ? [""] : goodSaveBase(keeper: keeper, shooter: shooter) + MoreLines.goodSave(keeper: keeper, shooter: shooter) + EvenMoreLines.goodSave(keeper: keeper, shooter: shooter)
+        quiet ? [""] : goodSaveBase(keeper: keeper, shooter: shooter) + MoreLines.goodSave(keeper: keeper, shooter: shooter) + EvenMoreLines.goodSave(keeper: keeper, shooter: shooter) + MegaLines.goodSave(keeper: keeper, shooter: shooter)
     }
 
     static func goodSaveBase(keeper: Player, shooter: Player) -> [String] {
@@ -134,7 +134,7 @@ enum CommentaryLines {
     }
 
     static func routineSave(keeper: Player, shooter: Player) -> [String] {
-        quiet ? [""] : routineSaveBase(keeper: keeper, shooter: shooter) + MoreLines.routineSave(keeper: keeper, shooter: shooter) + EvenMoreLines.routineSave(keeper: keeper, shooter: shooter)
+        quiet ? [""] : routineSaveBase(keeper: keeper, shooter: shooter) + MoreLines.routineSave(keeper: keeper, shooter: shooter) + EvenMoreLines.routineSave(keeper: keeper, shooter: shooter) + MegaLines.routineSave(keeper: keeper, shooter: shooter)
     }
 
     static func routineSaveBase(keeper: Player, shooter: Player) -> [String] {
@@ -159,7 +159,7 @@ enum CommentaryLines {
     // MARK: - Misses
 
     static func bigMiss(shooter: Player, club: Club) -> [String] {
-        quiet ? [""] : bigMissBase(shooter: shooter, club: club) + MoreLines.bigMiss(shooter: shooter, club: club) + EvenMoreLines.bigMiss(shooter: shooter, club: club)
+        quiet ? [""] : bigMissBase(shooter: shooter, club: club) + MoreLines.bigMiss(shooter: shooter, club: club) + EvenMoreLines.bigMiss(shooter: shooter, club: club) + MegaLines.bigMiss(shooter: shooter, club: club)
     }
 
     static func bigMissBase(shooter: Player, club: Club) -> [String] {
@@ -191,7 +191,7 @@ enum CommentaryLines {
     }
 
     static func woodwork(shooter: Player) -> [String] {
-        quiet ? [""] : woodworkBase(shooter: shooter) + MoreLines.woodwork(shooter: shooter) + EvenMoreLines.woodwork(shooter: shooter)
+        quiet ? [""] : woodworkBase(shooter: shooter) + MoreLines.woodwork(shooter: shooter) + EvenMoreLines.woodwork(shooter: shooter) + MegaLines.woodwork(shooter: shooter)
     }
 
     static func woodworkBase(shooter: Player) -> [String] {
@@ -215,7 +215,7 @@ enum CommentaryLines {
     }
 
     static func decentMiss(shooter: Player, club: Club) -> [String] {
-        quiet ? [""] : decentMissBase(shooter: shooter, club: club) + MoreLines.decentMiss(shooter: shooter, club: club) + EvenMoreLines.decentMiss(shooter: shooter, club: club)
+        quiet ? [""] : decentMissBase(shooter: shooter, club: club) + MoreLines.decentMiss(shooter: shooter, club: club) + EvenMoreLines.decentMiss(shooter: shooter, club: club) + MegaLines.decentMiss(shooter: shooter, club: club)
     }
 
     static func decentMissBase(shooter: Player, club: Club) -> [String] {
@@ -237,7 +237,7 @@ enum CommentaryLines {
     }
 
     static func poorMiss(shooter: Player, club: Club) -> [String] {
-        quiet ? [""] : poorMissBase(shooter: shooter, club: club) + MoreLines.poorMiss(shooter: shooter, club: club) + EvenMoreLines.poorMiss(shooter: shooter, club: club)
+        quiet ? [""] : poorMissBase(shooter: shooter, club: club) + MoreLines.poorMiss(shooter: shooter, club: club) + EvenMoreLines.poorMiss(shooter: shooter, club: club) + MegaLines.poorMiss(shooter: shooter, club: club)
     }
 
     static func poorMissBase(shooter: Player, club: Club) -> [String] {
@@ -259,7 +259,7 @@ enum CommentaryLines {
     }
 
     static func blocked(shooter: Player, club: Club, defending: Club) -> [String] {
-        quiet ? [""] : blockedBase(shooter: shooter, club: club, defending: defending) + MoreLines.blocked(shooter: shooter, club: club, defending: defending) + EvenMoreLines.blocked(shooter: shooter, club: club, defending: defending)
+        quiet ? [""] : blockedBase(shooter: shooter, club: club, defending: defending) + MoreLines.blocked(shooter: shooter, club: club, defending: defending) + EvenMoreLines.blocked(shooter: shooter, club: club, defending: defending) + MegaLines.blocked(shooter: shooter, club: club, defending: defending)
     }
 
     static func blockedBase(shooter: Player, club: Club, defending: Club) -> [String] {

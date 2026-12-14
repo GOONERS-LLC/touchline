@@ -379,10 +379,15 @@ public struct PostMatchView: View {
     @ViewBuilder
     private func matchFactsCard(res: MatchResult, home: Club, away: Club) -> some View {
         let kinds: Set<MatchEventType> = [.goal, .penalty, .ownGoal, .yellowCard, .redCard, .secondYellow, .injury, .substitution, .penaltyShootout]
+        // Plus the woodwork and the sensational saves (big chances kept out).
+        let shown: (MatchEvent) -> Bool = { e in
+            kinds.contains(e.type) || e.type == .woodwork
+                || (e.type == .shotOnTarget && e.shortText.hasPrefix("SENSATIONAL SAVE"))
+        }
         let goalIds = Set(res.goalEvents.map(\.id))
         let rows: [(event: MatchEvent, score: String?)] = {
             var homeGoals = 0, awayGoals = 0
-            return res.events.filter { kinds.contains($0.type) }.map { event in
+            return res.events.filter(shown).map { event in
                 guard goalIds.contains(event.id) else { return (event, nil) }
                 if event.isHomeTeam { homeGoals += 1 } else { awayGoals += 1 }
                 return (event, "\(homeGoals)-\(awayGoals)")
@@ -397,7 +402,9 @@ public struct PostMatchView: View {
             }
             ForEach(Array(rows.enumerated()), id: \.element.event.id) { index, row in
                 let event = row.event
-                let club = event.isHomeTeam ? home : away
+                // A save belongs to the keeper's side, not the shooter's.
+                let keepersSide = event.type == .shotOnTarget
+                let club = (event.isHomeTeam != keepersSide) ? home : away
                 HStack(alignment: .top, spacing: 12) {
                     VStack(spacing: 4) {
                         Text("\(event.minute)'")
@@ -441,7 +448,7 @@ public struct PostMatchView: View {
     }
 
     private func factTitle(_ event: MatchEvent) -> String {
-        if event.type == .substitution { return event.shortText }
+        if event.type == .substitution || event.type == .woodwork || event.type == .shotOnTarget { return event.shortText }
         return playerName(event.playerId) ?? event.shortText
     }
 
@@ -455,6 +462,8 @@ public struct PostMatchView: View {
         case .secondYellow: return "Second yellow card, sent off"
         case .injury: return "Injury"
         case .substitution: return "Substitution"
+        case .woodwork: return "Off the woodwork"
+        case .shotOnTarget: return "Sensational save"
         default: return "Event"
         }
     }
@@ -477,6 +486,10 @@ public struct PostMatchView: View {
             }
         case .injury:
             Image(systemName: "cross.case.fill").accessibilityHidden(true).foregroundStyle(.red).font(.caption)
+        case .woodwork:
+            Image(systemName: "rectangle.portrait").accessibilityHidden(true).foregroundStyle(.white).font(.caption)
+        case .shotOnTarget:
+            Image(systemName: "hand.raised.fill").accessibilityHidden(true).foregroundStyle(Color.accentColor).font(.caption)
         default:
             Image(systemName: "arrow.left.arrow.right").accessibilityHidden(true).foregroundStyle(Color.winGreen).font(.caption)
         }

@@ -1618,7 +1618,8 @@ public struct MatchEngine {
             let awayGoals = attackerIsHome ? defSide.goals : attSide.goals
             let text = Commentary.goal(scorer: shooter, assister: assister, club: attackingClub, opponent: defendingClub,
                                        minute: minute, homeGoals: homeGoals, awayGoals: awayGoals, isHome: attackerIsHome,
-                                       goalType: isCounter ? .counterAttackBreakaway : nil)
+                                       goalType: isCounter ? .counterAttackBreakaway : nil,
+                                       matchGoals: attSide.active[shooterIdx].goals)
             state.events.append(MatchEvent(minute: minute, type: .goal, clubId: attackingClub.id, playerId: shooter.id,
                                            assistPlayerId: assister?.id, shortText: text.short, detailText: text.detail,
                                            isHomeTeam: attackerIsHome))
@@ -1723,7 +1724,8 @@ public struct MatchEngine {
             let text = Commentary.goal(scorer: target, assister: taker, club: attackingClub, opponent: defendingClub, minute: minute,
                                        homeGoals: attackerIsHome ? attSide.goals : defSide.goals,
                                        awayGoals: attackerIsHome ? defSide.goals : attSide.goals,
-                                       isHome: attackerIsHome, goalType: .glancingCornerHeader)
+                                       isHome: attackerIsHome, goalType: .glancingCornerHeader,
+                                       matchGoals: attSide.active[headerIdx].goals)
             state.events.append(MatchEvent(minute: minute, type: .goal, clubId: attackingClub.id, playerId: target.id,
                                            assistPlayerId: taker.id, shortText: text.short, detailText: text.detail, isHomeTeam: attackerIsHome))
         } else if Double.random(in: 0..<1) < 0.3 {
@@ -1760,7 +1762,8 @@ public struct MatchEngine {
             let text = Commentary.goal(scorer: taker, assister: nil, club: attackingClub, opponent: defendingClub, minute: minute,
                                        homeGoals: attackerIsHome ? attSide.goals : defSide.goals,
                                        awayGoals: attackerIsHome ? defSide.goals : attSide.goals,
-                                       isHome: attackerIsHome, goalType: .curlingFreeKick)
+                                       isHome: attackerIsHome, goalType: .curlingFreeKick,
+                                       matchGoals: attSide.active[takerIdx].goals)
             state.events.append(MatchEvent(minute: minute, type: .goal, clubId: attackingClub.id, playerId: taker.id,
                                            shortText: text.short, detailText: text.detail, isHomeTeam: attackerIsHome))
         } else if Double.random(in: 0..<1) < 0.33 {
@@ -1945,7 +1948,8 @@ public struct MatchEngine {
             let text = Commentary.goal(scorer: taker, assister: nil, club: kickingClub, opponent: defendingClub, minute: minute,
                                        homeGoals: kickerIsHome ? attSide.goals : defSide.goals,
                                        awayGoals: kickerIsHome ? defSide.goals : attSide.goals,
-                                       isHome: kickerIsHome, goalType: .clinicalPenalty)
+                                       isHome: kickerIsHome, goalType: .clinicalPenalty,
+                                       matchGoals: attSide.active[takerIdx].goals)
             state.events.append(MatchEvent(minute: minute, type: .goal, clubId: kickingClub.id, playerId: taker.id,
                                            shortText: text.short, detailText: text.detail, isHomeTeam: kickerIsHome))
         } else {

@@ -501,7 +501,7 @@ public struct LiveMatchView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(ev.shortText)
                                 .font(.subheadline.weight(isGoal ? .bold : .regular))
-                            if isGoal || ev.type == .chanceMissed || ev.type == .woodwork || ev.type == .injury || ev.type == .substitution {
+                            if isGoal || ev.type == .chanceMissed || ev.type == .woodwork || ev.type == .shotOnTarget || ev.type == .injury || ev.type == .substitution {
                                 Text(ev.detailText)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
@@ -939,9 +939,10 @@ public struct LiveMatchView: View {
             let speed = gameState.matchSettings.speed
             let quick = speed == .fast || speed == .veryFast || speed == .turbo
             // At Fast, Very Fast and Turbo there's no time for every line: just the
-            // goals, cards, penalties and the like, in short form.
+            // goals, cards, penalties and the like, plus shots on target, saves
+            // and the woodwork, in short form.
             let lines = quick
-                ? happened.filter { $0.type.isMajorEvent }.map { $0.shortText }
+                ? happened.filter { $0.type.isMajorEvent || $0.type.isShotHighlight }.map { $0.shortText }
                 : happened.map { "\($0.minute) minutes. \($0.detailText)" }
             if !lines.isEmpty {
                 let announcement = lines.joined(separator: " ")

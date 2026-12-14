@@ -223,7 +223,8 @@ public struct Club: Codable, Identifiable, Hashable {
     @discardableResult
     public mutating func promoteProspect(withId id: UUID) -> Player? {
         guard let idx = academyProspects.firstIndex(where: { $0.id == id }) else { return nil }
-        let promoted = academyProspects.remove(at: idx)
+        var promoted = academyProspects.remove(at: idx)
+        promoted.awaitingDebut = true
         addPlayer(promoted)
         return promoted
     }

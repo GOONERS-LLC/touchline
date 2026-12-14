@@ -2101,8 +2101,12 @@ private struct ActiveOfferRow: View {
 public struct PlayerSearchView: View {
     @Environment(GameState.self) private var gameState
     @State private var tab: MarketTab = .players
-    @State private var filters = MarketFilters()
-    @State private var sortMode: SortMode = .overall
+    // The last filters and sort, kept until the app closes, so the market
+    // opens the way you left it.
+    nonisolated(unsafe) private static var lastFilters = MarketFilters()
+    nonisolated(unsafe) private static var lastSort: SortMode = .overall
+    @State private var filters = PlayerSearchView.lastFilters
+    @State private var sortMode: SortMode = PlayerSearchView.lastSort
     @State private var page = 0
 
     private let pageSize = 25
@@ -2200,8 +2204,8 @@ public struct PlayerSearchView: View {
         .stadiumBackground()
         .navigationTitle("Transfer Market")
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: filters) { _, _ in page = 0 }
-        .onChange(of: sortMode) { _, _ in page = 0 }
+        .onChange(of: filters) { _, new in page = 0; PlayerSearchView.lastFilters = new }
+        .onChange(of: sortMode) { _, new in page = 0; PlayerSearchView.lastSort = new }
     }
 
     // MARK: Players

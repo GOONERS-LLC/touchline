@@ -210,10 +210,15 @@ enum GoalLines {
                 "\(S) carries the ball 40 yards and \(opponent.name) back off. He takes the invitation and shoots, and it's in!"
             ]
         }
-        let body = (lines + moreLines(type: type, S: S, s: s, A: A, a: a, from: from, K: K, club: club, opponent: opponent)
+        let pool = lines + moreLines(type: type, S: S, s: s, A: A, a: a, from: from, K: K, club: club, opponent: opponent)
                     + GoalLinesExtra.lines(type: type, S: S, s: s, A: A, a: a, from: from, K: K, club: club, opponent: opponent)
                     + GoalLinesHuge.lines(type: type, S: S, s: s, A: A, a: a, from: from, K: K, club: club, opponent: opponent)
-                    + GoalLinesHuge.generic(type: type, S: S, A: A, K: K, club: club, opponent: opponent)).randomElement()!
+                    + GoalLinesMega.lines(type: type, S: S, s: s, A: A, a: a, from: from, K: K, club: club, opponent: opponent)
+                    + GoalLinesHuge.generic(type: type, S: S, A: A, K: K, club: club, opponent: opponent)
+        // With no assist, drop every line that credits a provider ("a
+        // team-mate sends a 50-yard ball"): the goal was his own work.
+        let solo = assister == nil ? pool.filter { !$0.contains(A) && !$0.contains(a) } : pool
+        let body = (solo.isEmpty ? pool : solo).randomElement()!
         let opener = moment(minute: minute)
         // A build-up line only when there's no minute opener, so the two don't stack.
         let build = opener.isEmpty ? GoalLinesHuge.buildUp(type: type, club: club, opponent: opponent, A: A) : ""

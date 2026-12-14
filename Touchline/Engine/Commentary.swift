@@ -56,12 +56,16 @@ public struct Commentary {
         homeGoals: Int,
         awayGoals: Int,
         isHome: Bool,
-        goalType: GoalType? = nil
+        goalType: GoalType? = nil,
+        matchGoals: Int = 1
     ) -> (short: String, detail: String) {
         let type = goalType ?? pickGoalType(scorer: scorer, hasAssist: assister != nil)
         // Say how it was scored when it was a set piece.
         let how = type == .curlingFreeKick ? " from a free kick" : type == .clinicalPenalty ? " from the penalty spot" : ""
-        let shortText = "GOAL! \(scorer.displayName) (\(club.name))\(how) \(minute)' [\(homeGoals)-\(awayGoals)]"
+        // Braces, hat-tricks and debut goals are named in the headline too.
+        let tally = matchGoals == 2 ? " Two for him!" : matchGoals == 3 ? " HAT-TRICK!" : matchGoals >= 4 ? " \(matchGoals) for him!"
+            : scorer.awaitingDebut == true ? " On his debut!" : ""
+        let shortText = "GOAL! \(scorer.displayName) (\(club.name))\(how) \(minute)' [\(homeGoals)-\(awayGoals)]\(tally)"
         let keeper = opponent.startingXIPlayers.first { $0.primaryPosition == .GK }?.lastName ?? "the keeper"
         var body = GoalLines.body(type: type, scorer: scorer, assister: assister, keeper: keeper,
                                   club: club, opponent: opponent, minute: minute)
@@ -79,11 +83,18 @@ public struct Commentary {
         let oppGoals = isHome ? awayGoals : homeGoals
         let situation = GoalLines.situation(club: club, opponent: opponent, minute: minute,
                                             teamGoals: teamGoals, oppGoals: oppGoals, scorer: scorer)
+        // What it means for him: a debut goal, a brace or hat-trick, a
+        // round number for the season.
+        let milestone = GoalMilestones.line(scorer: scorer, club: club, opponent: opponent, minute: minute,
+                                            matchGoals: matchGoals,
+                                            seasonGoals: scorer.seasonStats.goals + matchGoals,
+                                            seasonApps: scorer.seasonStats.appearances,
+                                            debut: scorer.awaitingDebut == true)
         let crowd = crowdReactionText(isHome: isHome, club: club, minute: minute,
                                       isLateWinner: minute > 82 && teamGoals == oppGoals + 1)
         // A little extra, now and then: credit for the provider, the keeper's
         // reaction, the celebration.
-        var extras: [String] = []
+        var extras: [String] = milestone.map { [$0] } ?? []
         if let assister, Double.random(in: 0..<1) < 0.5, !CommentaryLines.quiet {
             if type == .glancingCornerHeader {
                 // A corner was a delivery from the flag: the general praise

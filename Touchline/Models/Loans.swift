@@ -295,6 +295,7 @@ extension GameState {
                             buyOption: Int? = nil, obligation: Int? = nil) -> Bool {
         guard fromIdx != toIdx, var player = clubs[fromIdx].removePlayer(withId: playerId) else { return false }
         player.transferStatus = nil
+        player.awaitingDebut = true
         player.loan = LoanSpell(
             parentClubId: clubs[fromIdx].id,
             parentClubName: clubs[fromIdx].name,

@@ -61,6 +61,9 @@ public struct Player: Codable, Identifiable, Hashable {
     public var developmentPlan: DevelopmentPlan?
     // Progress towards learning new positions, by position raw value.
     public var positionTraining: [String: Int]?
+    // True from the day he joins a club until his first match for it, so
+    // commentary can mark a goal on his debut. Nil for everyone else.
+    public var awaitingDebut: Bool?
 
     // MARK: - Initializer
     
@@ -247,6 +250,7 @@ public struct Player: Codable, Identifiable, Hashable {
         matchFatigue: Double? = nil
     ) {
         seasonStats.appearances += 1
+        awaitingDebut = nil
         seasonStats.minutesPlayed += minutes
         seasonStats.goals += goals
         seasonStats.assists += assists

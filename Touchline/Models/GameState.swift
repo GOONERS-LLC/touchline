@@ -4283,6 +4283,7 @@ public final class GameState: Codable {
         clubs[buyerIdx].finances.balance -= paidNow
         if clubs[buyerIdx].isUserClub { seasonLedger?.transfers += paidNow; checkTransferAchievements(fee: fee, userBought: true) }
         if let sellerIdx, clubs[sellerIdx].isUserClub { checkTransferAchievements(fee: fee, userBought: false) }
+        signed.awaitingDebut = true
         clubs[buyerIdx].addPlayer(signed)
         clubs[buyerIdx].finances.currentWageBill = clubs[buyerIdx].totalWeeklyWageBill
         
@@ -4379,6 +4380,7 @@ public final class GameState: Codable {
                 guard clubs[clubIdx].totalWeeklyWageBill + weeklyWage <= clubs[clubIdx].finances.wageBudget else { continue }
                 var signedPlayer = freeAgents.remove(at: candidateIdx)
                 signedPlayer.contract = Contract(wage: weeklyWage, yearsRemaining: 2, signingDate: season.currentDate)
+                signedPlayer.awaitingDebut = true
                 clubs[clubIdx].addPlayer(signedPlayer)
                 
                 transferHistory.append(
@@ -4448,6 +4450,7 @@ public final class GameState: Codable {
             signed.contract = Contract(wage: pick.wage,
                                        yearsRemaining: signed.age >= 31 ? 1 : Int.random(in: 2...4),
                                        signingDate: season.currentDate)
+            signed.awaitingDebut = true
             clubs[pick.idx].addPlayer(signed)
             // Make room by letting the weakest squad player go.
             if clubs[pick.idx].players.count > 27,

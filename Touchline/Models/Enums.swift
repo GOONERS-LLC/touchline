@@ -708,6 +708,15 @@ public enum MatchEventType: String, Codable, CaseIterable, Identifiable, Hashabl
             return false
         }
     }
+
+    /// Shots on target (saves), the woodwork and penalty saves: read out
+    /// and listed after the match alongside the major events.
+    public var isShotHighlight: Bool {
+        switch self {
+        case .shotOnTarget, .woodwork, .penaltyMissed, .freeKick: return true
+        default: return false
+        }
+    }
 }
 
 // MARK: - Staff Role
