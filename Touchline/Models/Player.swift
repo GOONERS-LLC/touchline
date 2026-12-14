@@ -67,6 +67,8 @@ public struct Player: Codable, Identifiable, Hashable {
     // Senior appearances over his whole career, counting an estimate of the
     // games he played before the save began. Nil until his first match here.
     public var careerApps: Int?
+    // Senior goals over his whole career, estimated the same way.
+    public var careerGoals: Int?
 
     // MARK: - Initializer
     
@@ -253,6 +255,7 @@ public struct Player: Codable, Identifiable, Hashable {
         matchFatigue: Double? = nil
     ) {
         careerApps = totalAppearances + 1
+        careerGoals = totalGoals + goals
         seasonStats.appearances += 1
         awaitingDebut = nil
         seasonStats.minutesPlayed += minutes
@@ -1254,13 +1257,32 @@ extension Player {
     /// player so it does not change between looks.
     public var totalAppearances: Int {
         if let careerApps { return careerApps }
+        return estimatedPriorApps + seasonStats.appearances
+    }
+
+    /// Senior goals over his whole career, estimated the same way for the
+    /// years before the save: a goal rate from his position and quality.
+    public var totalGoals: Int {
+        if let careerGoals { return careerGoals }
+        let rate: Double
+        switch primaryPosition.category {
+        case .forward: rate = min(0.7, max(0.2, 0.35 + Double(overall - 65) * 0.012))
+        case .midfielder: rate = min(0.3, max(0.04, 0.1 + Double(overall - 65) * 0.005))
+        case .defender: rate = 0.03
+        case .goalkeeper: rate = 0
+        }
+        return Int(Double(estimatedPriorApps) * rate) + seasonStats.goals
+    }
+
+    /// Games before this save began (before this season's), from age and quality.
+    private var estimatedPriorApps: Int {
         let seasons = max(0, age - 18)
-        guard seasons > 0 else { return seasonStats.appearances }
+        guard seasons > 0 else { return 0 }
         let perSeason = min(40.0, max(8.0, 15.0 + Double(overall - 55) * 0.7))
         var hash: UInt64 = 1469598103934665603
         for b in id.uuidString.utf8 { hash = (hash ^ UInt64(b)) &* 1099511628211 }
         let spread = 0.8 + Double(hash % 31) / 100            // 0.80 ... 1.10
-        return Int(Double(seasons) * perSeason * spread) + seasonStats.appearances
+        return Int(Double(seasons) * perSeason * spread)
     }
 
     /// The appearance milestone this coming game would bring up, if any.
