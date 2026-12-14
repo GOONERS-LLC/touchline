@@ -3433,6 +3433,12 @@ extension PlayerDetailView {
                     Text("\(player.totalAssists)").font(.headline.monospacedDigit())
                 }
                 .accessibilityElement(children: .combine)
+                HStack {
+                    Text("Trophies won").font(.caption.weight(.semibold))
+                    Spacer()
+                    Text("\(player.totalTrophies)").font(.headline.monospacedDigit())
+                }
+                .accessibilityElement(children: .combine)
                 if isKeeper {
                     HStack {
                         Text("Career clean sheets").font(.caption.weight(.semibold))

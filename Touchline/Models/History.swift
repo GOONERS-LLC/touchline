@@ -169,6 +169,15 @@ extension GameState {
                                                 kind: .europe, clubId: winner.id, clubName: winner.name,
                                                 runnerUpName: runnerUp))
         }
+        // Every winner's squad adds the trophy to their careers: league
+        // titles need 5 games that season, cups and Europe need one.
+        for honour in history.honours where honour.season == year && honour.kind != .preseason {
+            guard let c = clubs.firstIndex(where: { $0.id == honour.clubId }) else { continue }
+            let minApps = honour.kind == .league ? 5 : 1
+            for p in clubs[c].players.indices where clubs[c].players[p].seasonStats.appearances >= minApps {
+                clubs[c].players[p].careerTrophies = clubs[c].players[p].totalTrophies + 1
+            }
+        }
         recordWorldAwards(finalTables: finalTables)
         recordLegends()
         recordPlayerCareers()

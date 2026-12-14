@@ -42,10 +42,13 @@ enum AppearanceMilestones {
                 let n = player.totalAppearances + 1
                 let isKeeper = player.primaryPosition.category == .goalkeeper
                 let goals = isKeeper ? ", \(player.totalCleanSheets) clean sheets" : ", \(player.totalGoals) goals, \(player.totalAssists) assists"
+                let trophies = player.totalTrophies
+                let trophyText = trophies == 0 ? "" : ", \(trophies) troph\(trophies == 1 ? "y" : "ies")"
                 out.append(MatchEvent(minute: 1, type: .commentary, clubId: club.id, playerId: player.id,
-                                      shortText: "\(legendPrefix): \(player.fullName), career game \(n)\(goals)",
+                                      shortText: "\(legendPrefix): \(player.fullName), career game \(n)\(goals)\(trophyText)",
                                       detailText: "\(player.lastName) plays the \(GoalMilestones.ordinal(n)) senior game of his career today"
-                                          + (isKeeper ? ", with \(player.totalCleanSheets) career clean sheets so far." : ", with \(player.totalGoals) career goals and \(player.totalAssists) assists so far."),
+                                          + (isKeeper ? ", with \(player.totalCleanSheets) career clean sheets so far." : ", with \(player.totalGoals) career goals and \(player.totalAssists) assists so far.")
+                                          + (trophies == 0 ? "" : " He has won \(trophies) troph\(trophies == 1 ? "y" : "ies") in his career."),
                                       isHomeTeam: isHome))
             }
         }

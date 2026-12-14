@@ -73,6 +73,8 @@ public struct Player: Codable, Identifiable, Hashable {
     public var careerAssists: Int?
     // Clean sheets over his whole career, estimated the same way.
     public var careerCleanSheets: Int?
+    // Trophies won over his whole career, estimated before the save began.
+    public var careerTrophies: Int?
 
     // MARK: - Initializer
     
@@ -1299,6 +1301,19 @@ extension Player {
         guard primaryPosition.category == .goalkeeper else { return seasonStats.cleanSheets }
         let rate = min(0.42, max(0.2, 0.3 + Double(overall - 65) * 0.005))
         return Int(Double(estimatedPriorApps) * rate) + seasonStats.cleanSheets
+    }
+
+    /// League titles, domestic cups and European trophies won as a squad
+    /// member. Before the save it is estimated: only good players at good
+    /// clubs win much, about one every two seasons at 85 rated.
+    public var totalTrophies: Int {
+        if let careerTrophies { return careerTrophies }
+        let seasons = max(0, age - 19)
+        let perSeason = max(0, Double(overall - 70)) * 0.03
+        var hash: UInt64 = 1099511628211
+        for b in id.uuidString.utf8 { hash = (hash ^ UInt64(b)) &* 1469598103934665603 }
+        let spread = 0.6 + Double(hash % 61) / 100            // 0.60 ... 1.20
+        return Int(Double(seasons) * perSeason * spread)
     }
 
     /// Games before this save began (before this season's), from age and quality.
