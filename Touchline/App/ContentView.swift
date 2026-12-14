@@ -109,6 +109,11 @@ public struct ContentView: View {
             }
             .stadiumBackground()
         }
+        // A new screen starts a fresh navigation stack. Screens pushed on top
+        // (Competitions, Manager, a player's profile, the Calendar) used to stay
+        // on top when a button inside them changed the screen underneath, so
+        // the button seemed to do nothing until the app was restarted.
+        .id(String(describing: gameState.currentScreen))
         // A heavy step is running on a background copy: the screen keeps
         // drawing, VoiceOver stays on this card, and taps wait.
         .disabled(gameState.workingLabel != nil)
