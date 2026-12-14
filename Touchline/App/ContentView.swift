@@ -3433,6 +3433,14 @@ extension PlayerDetailView {
                     Text("\(player.totalAssists)").font(.headline.monospacedDigit())
                 }
                 .accessibilityElement(children: .combine)
+                if isKeeper {
+                    HStack {
+                        Text("Career clean sheets").font(.caption.weight(.semibold))
+                        Spacer()
+                        Text("\(player.totalCleanSheets)").font(.headline.monospacedDigit())
+                    }
+                    .accessibilityElement(children: .combine)
+                }
                 HStack {
                     Text("YEAR").frame(width: 62, alignment: .leading)
                     Text("TEAM").frame(maxWidth: .infinity, alignment: .leading)
