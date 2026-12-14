@@ -69,6 +69,8 @@ public struct Player: Codable, Identifiable, Hashable {
     public var careerApps: Int?
     // Senior goals over his whole career, estimated the same way.
     public var careerGoals: Int?
+    // Senior assists over his whole career, estimated the same way.
+    public var careerAssists: Int?
 
     // MARK: - Initializer
     
@@ -256,6 +258,7 @@ public struct Player: Codable, Identifiable, Hashable {
     ) {
         careerApps = totalAppearances + 1
         careerGoals = totalGoals + goals
+        careerAssists = totalAssists + assists
         seasonStats.appearances += 1
         awaitingDebut = nil
         seasonStats.minutesPlayed += minutes
@@ -1272,6 +1275,19 @@ extension Player {
         case .goalkeeper: rate = 0
         }
         return Int(Double(estimatedPriorApps) * rate) + seasonStats.goals
+    }
+
+    /// Senior assists over his whole career, estimated like goals.
+    public var totalAssists: Int {
+        if let careerAssists { return careerAssists }
+        let rate: Double
+        switch primaryPosition.category {
+        case .forward: rate = min(0.25, max(0.08, 0.15 + Double(overall - 65) * 0.004))
+        case .midfielder: rate = min(0.3, max(0.06, 0.14 + Double(overall - 65) * 0.006))
+        case .defender: rate = 0.05
+        case .goalkeeper: rate = 0
+        }
+        return Int(Double(estimatedPriorApps) * rate) + seasonStats.assists
     }
 
     /// Games before this save began (before this season's), from age and quality.

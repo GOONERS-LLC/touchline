@@ -40,11 +40,11 @@ enum AppearanceMilestones {
             // Legends (450+ games) with no landmark today: their running total.
             for player in club.startingXIPlayers where player.isVeteranOfNote && player.nextAppearanceMilestone == nil {
                 let n = player.totalAppearances + 1
-                let goals = player.primaryPosition.category == .goalkeeper ? "" : ", \(player.totalGoals) goals"
+                let goals = player.primaryPosition.category == .goalkeeper ? "" : ", \(player.totalGoals) goals, \(player.totalAssists) assists"
                 out.append(MatchEvent(minute: 1, type: .commentary, clubId: club.id, playerId: player.id,
                                       shortText: "\(legendPrefix): \(player.fullName), career game \(n)\(goals)",
                                       detailText: "\(player.lastName) plays the \(GoalMilestones.ordinal(n)) senior game of his career today"
-                                          + (goals.isEmpty ? "." : ", with \(player.totalGoals) career goals so far."),
+                                          + (goals.isEmpty ? "." : ", with \(player.totalGoals) career goals and \(player.totalAssists) assists so far."),
                                       isHomeTeam: isHome))
             }
         }

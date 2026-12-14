@@ -3428,6 +3428,12 @@ extension PlayerDetailView {
                 }
                 .accessibilityElement(children: .combine)
                 HStack {
+                    Text("Career assists").font(.caption.weight(.semibold))
+                    Spacer()
+                    Text("\(player.totalAssists)").font(.headline.monospacedDigit())
+                }
+                .accessibilityElement(children: .combine)
+                HStack {
                     Text("YEAR").frame(width: 62, alignment: .leading)
                     Text("TEAM").frame(maxWidth: .infinity, alignment: .leading)
                     Text("P").frame(width: 30)
