@@ -154,7 +154,8 @@ public enum MatchWeather: String, Codable, CaseIterable {
         let winter = [11, 12, 1, 2].contains(month)
         let summer = [6, 7, 8].contains(month)
         let cold: Set<LeagueCountry> = [.norway, .sweden, .russia, .ukraine, .poland, .czechRepublic, .scotland, .denmark]
-        let hot: Set<LeagueCountry> = [.spain, .portugal, .italy, .turkey, .greece, .mexico, .unitedStates]
+        let hot: Set<LeagueCountry> = [.spain, .portugal, .italy, .turkey, .greece, .mexico, .unitedStates,
+                                       .saudiArabia, .qatar, .unitedArabEmirates, .egypt, .morocco, .tunisia, .algeria, .iran, .japan, .china]
         let roll = Double.random(in: 0..<1, using: &gen)
         if winter && cold.contains(country ?? .england) && roll < 0.18 { return .snow }
         if winter && roll < 0.05 { return .snow }

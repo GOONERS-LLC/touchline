@@ -439,6 +439,8 @@ public final class GameState: Codable {
         state.payEuropeanParticipationFees()
         // Players who can play more than one role get their other positions.
         state.assignSecondaryPositions()
+        state.callUpNationalSquads()
+        state.extras.worldFromDatapack = DatapackStore.shared.activePack != nil
         return state
     }
 
@@ -1267,6 +1269,7 @@ public final class GameState: Codable {
             applyMonthlyTraining()
             sendMonthlyFinanceReport()
             runCareerLifeMonth()
+            if Self.callUpMonths.contains(currentMonth) { callUpNationalSquads() }
         }
 
         // 5b. Advance European competitions (one European matchweek from domestic week 3).
@@ -1362,7 +1365,8 @@ public final class GameState: Codable {
                 return self.playEuropeanMatch(home: home, away: away, competition: name, week: week)
             }
 
-            // UEFA money: the starting fee with a club's first league-phase
+            let body = competition.competition.continent.organiser
+            // Prize money: the starting fee with a club's first league-phase
             // match (UEFA pays it as the league phase begins, in September),
             // then win and draw bonuses in the league phase only.
             let prizes = EuropeanPrizes(competition.competition)
@@ -1377,7 +1381,7 @@ public final class GameState: Codable {
                         payEuropeanMoney(club, fee)
                         if club == userClubId {
                             addNews(headline: "\(competition.competition.displayName) Starting Fee",
-                                    body: "UEFA pays \(Player.formatCurrency(fee)) as the league phase begins: the \(Player.formatCurrency(prizes.participation)) starting fee and our share of the coefficient and TV-market pot.",
+                                    body: "\(body) pays \(Player.formatCurrency(fee)) as the league phase begins" + (prizes.valuePillar.upperBound > 0 ? ": the \(Player.formatCurrency(prizes.participation)) starting fee and our share of the coefficient and TV-market pot." : "."),
                                     category: .board, sender: competition.competition.displayName)
                         }
                     }
@@ -1403,9 +1407,9 @@ public final class GameState: Codable {
                 for (index, row) in table.enumerated() {
                     let bonus = prizes.rankingBonus(place: index + 1, of: table.count)
                     payEuropeanMoney(row.clubId, bonus)
-                    if row.clubId == userClubId {
+                    if row.clubId == userClubId, bonus > 0 {
                         addNews(headline: "\(competition.competition.displayName) Ranking Bonus",
-                                body: "Finishing \(index + 1)\(standingRankSuffix(index + 1)) in the league phase is worth \(Player.formatCurrency(bonus)) from UEFA.",
+                                body: "Finishing \(index + 1)\(standingRankSuffix(index + 1)) in the league phase is worth \(Player.formatCurrency(bonus)) from \(body).",
                                 category: .board, sender: competition.competition.displayName)
                     }
                 }
@@ -1422,7 +1426,7 @@ public final class GameState: Codable {
                     payEuropeanMoney(club, fee)
                     if club == userClubId {
                         addNews(headline: "Through to the \(fixture.stage)",
-                                body: "Reaching the \(competition.competition.displayName) \(fixture.stage.lowercased()) earns \(Player.formatCurrency(fee)) from UEFA.",
+                                body: "Reaching the \(competition.competition.displayName) \(fixture.stage.lowercased()) earns \(Player.formatCurrency(fee)) from \(body).",
                                 category: .board, sender: competition.competition.displayName)
                     }
                 }
@@ -1435,13 +1439,13 @@ public final class GameState: Codable {
                 payEuropeanMoney(champ, prizes.championBonus)
                 addNews(
                     headline: "\(clubName(for: champ)) Win the \(competition.competition.displayName)!",
-                    body: "\(clubName(for: champ)) are crowned champions of Europe.",
+                    body: "\(clubName(for: champ)) have won the \(competition.competition.displayName) final.",
                     category: .award,
                     sender: champ == userClubId ? "The Board" : NewsItem.newsDesk
                 )
                 if champ == userClubId {
                     unlockOwnerMilestone(id: "cup_winner")
-                    celebrate(.europe, clubId: champ, title: "EUROPEAN CHAMPIONS!",
+                    celebrate(.europe, clubId: champ, title: "\(competition.competition.continent.continentAdjective.uppercased()) CHAMPIONS!",
                               subtitle: "\(competition.competition.displayName) \(season.year)")
                 }
             }
@@ -1633,9 +1637,14 @@ public final class GameState: Codable {
             let prizes = EuropeanPrizes(competition.competition)
             if let uid = userClubId, competition.participantClubIds.contains(uid) {
                 let pillar = prizes.valuePillar(reputation: userClub?.reputation ?? 60)
+                var extraMoney = pillar > 0 ? " and \(Player.formatCurrency(pillar)) from its coefficient and TV-market pot" : ""
+                extraMoney += " when the league phase begins in September"
+                if prizes.win > 0 { extraMoney += ", with \(Player.formatCurrency(prizes.win)) for every league-phase win" }
+                if prizes.draw > 0 { extraMoney += " and \(Player.formatCurrency(prizes.draw)) for a draw" }
+                extraMoney += "."
                 addNews(
                     headline: "\(competition.competition.displayName) Draw",
-                    body: "We are in this season's \(competition.competition.displayName). UEFA pays a \(Player.formatCurrency(prizes.participation)) starting fee and \(Player.formatCurrency(pillar)) from its coefficient and TV-market pot when the league phase begins in September, with \(Player.formatCurrency(prizes.win)) for every league-phase win and \(Player.formatCurrency(prizes.draw)) for a draw.",
+                    body: "We are in this season's \(competition.competition.displayName). \(competition.competition.continent.organiser) pays a \(Player.formatCurrency(prizes.participation)) starting fee" + extraMoney,
                     category: .general,
                     sender: competition.competition.displayName
                 )
@@ -2430,10 +2439,23 @@ public final class GameState: Codable {
                 }
             }
         }
-        let order: [CupKind: Int] = [.national: 0, .league: 1, .trophy: 2, .superCup: 3]
+        let order: [CupKind: Int] = [.national: 0, .league: 1, .trophy: 2, .superCup: 3, .clubWorldCup: 4]
         domesticCups.sort { lhs, rhs in
             lhs.country.index != rhs.country.index ? lhs.country.index < rhs.country.index
                 : (order[lhs.kind] ?? 0) < (order[rhs.kind] ?? 0)
+        }
+        // The Club World Cup comes last in the list. Its field is drawn now,
+        // and its rounds are played in June and July.
+        if isClubWorldCupSeason {
+            let field = clubWorldCupField()
+            let nights = SeasonCalendar.cupNights(for: .clubWorldCup)
+            if field.count == 1 << nights.count {
+                var cup = DomesticCupState(country: .unitedStates, name: Self.clubWorldCupName,
+                                           rounds: ["Round of 32", "Round of 16", "Quarter-Final", "Semi-Final", "Final"],
+                                           roundWeeks: nights, byeClubIds: [], kind: .clubWorldCup)
+                drawCupRound(&cup, entrants: field)
+                domesticCups.append(cup)
+            }
         }
         announceUserCups()
     }
@@ -2455,6 +2477,9 @@ public final class GameState: Codable {
         }
         if let nonLeague = DomesticCups.nonLeagueTrophy(for: country), nonLeague.levels.contains(level) {
             lines.append("\(nonLeague.name): for non-league clubs only (National League and below).")
+        }
+        if season.fixtures.contains(where: { $0.competition == Self.clubWorldCupName && $0.involves(clubId: user.id) }) {
+            lines.append("\(Self.clubWorldCupName): 32 clubs from five continents, in June and July.")
         }
         addNews(headline: "Your Cups This Season",
                 body: "\(user.name) are entered in: " + lines.joined(separator: " "),
@@ -2741,11 +2766,15 @@ public final class GameState: Codable {
         guard !nationalTeams.isEmpty else { return }
         for kind in InternationalTournament.Kind.allCases {
             guard let slot = kind.edition(inSeasonStarting: startYear),
-                  !internationalTournaments.contains(where: { $0.kind == kind && $0.edition == slot.edition }),
-                  let state = InternationalTournamentBuilder.build(kind: kind, edition: slot.edition,
-                                                                   startDate: slot.date, from: nationalTeams)
+                  !internationalTournaments.contains(where: { $0.kind == kind && $0.edition == slot.edition })
+            else { continue }
+            // Last season's qualifying decides who goes, where there was any.
+            let qualified = qualifiedField(for: kind, seasonStarting: startYear)
+            guard let state = InternationalTournamentBuilder.build(kind: kind, edition: slot.edition, startDate: slot.date,
+                                                                   from: nationalTeams, field: qualified)
             else { continue }
             internationalTournaments.append(state)
+            if let qualified { announceQualification(for: kind, edition: slot.edition, field: qualified) }
         }
 
         let seasonStart = dateForWeek(1)
@@ -2754,9 +2783,13 @@ public final class GameState: Codable {
             .map { TournamentDates.add(seasonStart, days: $0) }
         let rankedTeams = nationalTeams.sorted { ($0.fifaRanking ?? 999) < ($1.fifaRanking ?? 999) }
 
-        // World Cup Qualifying in non-World-Cup seasons.
+        // One competition at a time for each nation: EURO qualifying, then
+        // the Nations League, then World Cup qualifying, then the Nations
+        // League again. (They used to overlap, with nations playing twice on
+        // one day, and World Cup qualifying was held three seasons in four.)
         let summer = startYear + 1
-        if summer % 4 != 2,
+        // World Cup qualifying in the season before the World Cup season.
+        if summer % 4 == 1,
            !internationalTournaments.contains(where: { $0.kind == .worldCupQualifiers && $0.stage != .complete }),
            let wcq = InternationalTournamentBuilder.buildGroupCompetition(
                kind: .worldCupQualifiers, edition: startYear,
@@ -2775,15 +2808,16 @@ public final class GameState: Codable {
             internationalTournaments.append(euroQ)
         }
 
-        // UEFA Nations League in even autumn seasons, with June finals.
-        if startYear % 2 == 0,
+        // The Nations League in the autumn of the seasons without UEFA
+        // qualifying, with its finals in the March window.
+        if startYear % 2 == 1, windowDates.count > 6,
            !internationalTournaments.contains(where: { $0.kind == .nationsLeague && $0.edition == startYear }),
            var nl = InternationalTournamentBuilder.buildGroupCompetition(
                kind: .nationsLeague, edition: startYear,
                teams: Array(rankedTeams.filter { $0.confederation == .uefa }.prefix(16)),
                dates: Array(windowDates.prefix(6))
            ) {
-            nl.knockoutStartDate = "\(summer)-06-05"
+            nl.knockoutStartDate = windowDates[6]
             internationalTournaments.append(nl)
         }
 
@@ -2859,6 +2893,8 @@ public final class GameState: Codable {
         managedNationalTeamId = id
         // A new squad: the old selection no longer applies.
         nationalTactics = nil
+        extras.nationalSquadChosen = false
+        extras.federationTrust = 60
         if let team = nationalTeam(withId: id) {
             addNews(
                 headline: "You Are the New \(team.name) Manager",
@@ -2888,9 +2924,14 @@ public final class GameState: Codable {
         let cutoff = date ?? season.currentDate
         for idx in internationalTournaments.indices {
             var tournament = internationalTournaments[idx]
-            guard tournament.stage != .complete else { continue }
-            // The nation the user manages plays its own matches.
-            let held = gameMode == .manageClub ? managedNationalTeamId : nil
+            guard tournament.stage != .complete || tournament.finishAnnounced != true else { continue }
+            let played = Set(tournament.fixtures.lazy.filter { $0.isPlayed }.map(\.id))
+            // The nation the user manages plays its own matches. One left for
+            // six weeks goes ahead without him, so the tournament can finish.
+            var held = gameMode == .manageClub ? managedNationalTeamId : nil
+            if let nation = held, let oldest = tournament.fixtures.lazy
+                .filter({ !$0.isPlayed && ($0.homeTeamId == nation || $0.awayTeamId == nation) }).compactMap(\.date).min(),
+               oldest < TournamentDates.add(season.currentDate, days: -42) { held = nil }
             tournament.play(through: cutoff, holdingTeam: held) { homeId, awayId in
                 guard let home = nationalTeam(withId: homeId),
                       let away = nationalTeam(withId: awayId) else { return (0, 0) }
@@ -2906,7 +2947,13 @@ public final class GameState: Codable {
                     sender: NewsItem.newsDesk
                 )
             }
-            if tournament.stage == .complete, let championId = tournament.championId {
+            let weight = tournament.kind.rankingWeight
+            updateRankings(after: tournament.fixtures.filter { $0.isPlayed && !played.contains($0.id) }.map { ($0, weight) })
+            let finished = tournament.stage == .complete && tournament.finishAnnounced != true
+            if finished { tournament.finishAnnounced = true }
+            // (Saves from before this note hold tournaments finished long ago.)
+            let isRecent = (tournament.endDate ?? "") > TournamentDates.add(cutoff, days: -90)
+            if finished, isRecent, let championId = tournament.championId {
                 let name = nationalTeam(withId: championId)?.name ?? championId
                 addNews(
                     headline: "\(name) Win the \(tournament.title)!",
@@ -2916,6 +2963,7 @@ public final class GameState: Codable {
                 )
             }
             internationalTournaments[idx] = tournament
+            if finished, isRecent { judgeFinals(tournament) }
         }
     }
 
@@ -5334,6 +5382,8 @@ public final class GameState: Codable {
         assignSecondaryPositions()
         // Older saves: leagues no longer in the game leave between seasons.
         pruneLeaguesOutsideTheGame()
+        // And leagues new to the game join.
+        addLeaguesNewToTheGame()
         clinchedHonours = []
         ageManagerContract()
         // Keep three seasons of world transfer history (and all of the user's).
@@ -5412,9 +5462,11 @@ public final class GameState: Codable {
         // International tournaments follow their own cycle, not the club season.
         // The summer's tournaments finished while the clubs were on holiday;
         // play them out, then schedule the ones in the season ahead.
+        callUpNationalSquads()
         advanceInternationalTournaments(through: String(format: "%d-07-31", startYearInt))
         scheduleInternationalEditions(forSeasonStarting: startYearInt)
         pruneInternationalTournaments()
+        ageNationalPlayersAbroad()
         
         playStats.seasons += 1
         // Reset player seasonal match statistics and roll contracts forward.
@@ -6208,18 +6260,16 @@ public final class GameState: Codable {
             EuropeanCompetition.europaLeague.rawValue: uel,
             EuropeanCompetition.conferenceLeague.rawValue: uecl,
         ]
+        europeanQualifiers.merge(continentalQualifiers(finalTables: finalTables)) { uefa, _ in uefa }
 
         if let uid = userClubId {
-            let qualified: String?
-            if ucl.contains(uid) { qualified = EuropeanCompetition.championsLeague.displayName }
-            else if uel.contains(uid) { qualified = EuropeanCompetition.europaLeague.displayName }
-            else if uecl.contains(uid) { qualified = EuropeanCompetition.conferenceLeague.displayName }
-            else { qualified = nil }
+            let qualified = EuropeanCompetition.allCases
+                .first { europeanQualifiers[$0.rawValue]?.contains(uid) == true }?.displayName
             if let qualified {
                 lastSeasonReview?.europe = qualified
                 addNews(
                     headline: "We're in the \(qualified)!",
-                    body: "Our season has earned a place in next season's \(qualified), through the league, a cup or a European trophy. European nights are coming.",
+                    body: "Our season has earned a place in next season's \(qualified), through the league, a cup or a continental trophy.",
                     category: .award,
                     sender: "The Board"
                 )
@@ -7243,10 +7293,13 @@ public final class GameState: Codable {
             ? ("Avoid relegation", max(1, n - max(tier.relegationCount, 2)))
             : ("Finish clear of the bottom two", max(1, n - 2))
         if tier.isTopFlight {
-            let europe = max(1, tier.country.europeanAllocation.championsLeague + tier.country.europeanAllocation.europaLeague)
+            let abroad = tier.country.continentalPlaces.first
+            let europe = abroad?.places
+                ?? max(1, tier.country.europeanAllocation.championsLeague + tier.country.europeanAllocation.europaLeague)
+            let stage = abroad.map { "the \($0.cup.displayName)" } ?? "Europe"
             if rank == 1 { return ("Win the league", 1) }
             if rank <= 3 { return ("Challenge for the title", 3) }
-            if rank <= europe + 1 { return ("Qualify for Europe", europe + 1) }
+            if rank <= europe + 1 { return ("Qualify for \(stage)", europe + 1) }
             if rank <= n / 2 { return ("Finish in the top half", n / 2) }
             return survivalGoal
         }

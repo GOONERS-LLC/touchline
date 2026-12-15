@@ -275,6 +275,8 @@ public enum InternationalTournament {
         public var hostIds: [String]?
         /// Results already counted in the world ranking.
         public var rankedFixtureIds: [UUID]?
+        /// The winners have been in the news, and the user's nation judged.
+        public var finishAnnounced: Bool?
 
         /// Whether the nation is still in the tournament (not knocked out,
         /// and the tournament not over).

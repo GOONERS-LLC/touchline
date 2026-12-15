@@ -16,6 +16,14 @@ public enum EuropeanCompetition: String, Codable, CaseIterable, Identifiable, Ha
     case championsLeague
     case europaLeague
     case conferenceLeague
+    // Outside Europe (see ContinentalCups.swift).
+    case libertadores
+    case sudamericana
+    case concacafChampionsCup
+    case afcChampionsLeague
+    case afcChampionsLeagueTwo
+    case cafChampionsLeague
+    case cafConfederationCup
 
     public var id: String { rawValue }
 
@@ -24,6 +32,13 @@ public enum EuropeanCompetition: String, Codable, CaseIterable, Identifiable, Ha
         case .championsLeague: return "UEFA Champions League"
         case .europaLeague: return "UEFA Europa League"
         case .conferenceLeague: return "UEFA Conference League"
+        case .libertadores: return "Copa Libertadores"
+        case .sudamericana: return "Copa Sudamericana"
+        case .concacafChampionsCup: return "Concacaf Champions Cup"
+        case .afcChampionsLeague: return "AFC Champions League Elite"
+        case .afcChampionsLeagueTwo: return "AFC Champions League Two"
+        case .cafChampionsLeague: return "CAF Champions League"
+        case .cafConfederationCup: return "CAF Confederation Cup"
         }
     }
 
@@ -32,6 +47,13 @@ public enum EuropeanCompetition: String, Codable, CaseIterable, Identifiable, Ha
         case .championsLeague: return "UCL"
         case .europaLeague: return "UEL"
         case .conferenceLeague: return "UECL"
+        case .libertadores: return "LIB"
+        case .sudamericana: return "SUD"
+        case .concacafChampionsCup: return "CCC"
+        case .afcChampionsLeague: return "ACLE"
+        case .afcChampionsLeagueTwo: return "ACL2"
+        case .cafChampionsLeague: return "CAFCL"
+        case .cafConfederationCup: return "CAFCC"
         }
     }
 
@@ -39,15 +61,17 @@ public enum EuropeanCompetition: String, Codable, CaseIterable, Identifiable, Ha
     public var leaguePhaseCount: Int {
         switch self {
         case .championsLeague, .europaLeague: return 36
-        case .conferenceLeague: return 32
+        case .conferenceLeague, .libertadores, .sudamericana: return 32
+        case .concacafChampionsCup, .afcChampionsLeague: return 24
+        case .afcChampionsLeagueTwo, .cafChampionsLeague, .cafConfederationCup: return 16
         }
     }
 
     /// Matches each club plays in the league phase.
     public var leaguePhaseMatches: Int {
         switch self {
-        case .championsLeague, .europaLeague: return 8
-        case .conferenceLeague: return 6
+        case .championsLeague, .europaLeague, .afcChampionsLeague: return 8
+        default: return 6
         }
     }
 
@@ -60,6 +84,13 @@ public enum EuropeanCompetition: String, Codable, CaseIterable, Identifiable, Ha
         case .championsLeague: return "#1A2A6C"
         case .europaLeague: return "#F58220"
         case .conferenceLeague: return "#00A650"
+        case .libertadores: return "#B8860B"
+        case .sudamericana: return "#1C4FA0"
+        case .concacafChampionsCup: return "#8A6D1F"
+        case .afcChampionsLeague: return "#5B1E8C"
+        case .afcChampionsLeagueTwo: return "#1F7A8C"
+        case .cafChampionsLeague: return "#0B7A3B"
+        case .cafConfederationCup: return "#C0392B"
         }
     }
 }
@@ -139,7 +170,10 @@ public struct EuropeanRow: Codable, Identifiable, Hashable {
         if a.points != b.points { return a.points > b.points }
         if a.goalDifference != b.goalDifference { return a.goalDifference > b.goalDifference }
         if a.goalsFor != b.goalsFor { return a.goalsFor > b.goalsFor }
-        return a.won > b.won
+        if a.won != b.won { return a.won > b.won }
+        // Level on everything: a fixed order, so the draw for a later round
+        // sees the same table as the draw for the one before.
+        return a.clubId.uuidString < b.clubId.uuidString
     }
 }
 
@@ -209,7 +243,9 @@ public struct EuropeanCompetitionState: Codable, Identifiable, Hashable {
     /// play-off round; smaller ones fall back to a compact power-of-two bracket.
     private var knockoutFieldSize: Int {
         let available = table().count
-        if available >= 24 { return 24 }
+        // A field of 24 sends its best 16 through: with a play-off round
+        // nobody would go out in the league phase.
+        if available >= 28 { return 24 }
         if available >= 16 { return 16 }
         if available >= 8 { return 8 }
         if available >= 4 { return 4 }
@@ -357,7 +393,10 @@ public struct EuropeanCompetitionState: Codable, Identifiable, Hashable {
 
         case "Quarter-Final":
             let r16Winners = knockoutWinners(from: "Round of 16")
-            let qualifiers = r16Winners.count >= 2 ? r16Winners : Array(orderedIds.prefix(8))
+            // Straight from the table: first against eighth, and the top two
+            // in opposite halves.
+            let seeded = orderedIds.count >= 8 ? [0, 7, 3, 4, 1, 6, 2, 5].map { orderedIds[$0] } : orderedIds
+            let qualifiers = r16Winners.count >= 2 ? r16Winners : seeded
             newFixtures.append(contentsOf: pairedTies(qualifiers: qualifiers, stage: round, baseWeek: baseWeek))
 
         case "Semi-Final":
@@ -486,6 +525,54 @@ public struct EuropeanPrizes {
                          "Semi-Final": 2_140_000, "Final": 3_420_000]
             championBonus = 2_560_000
             valuePillar = 250_000...1_700_000
+        // CONMEBOL 2025: $1m a home match in the group stage, $24m to the
+        // Libertadores champions and $6.5m to the Sudamericana's.
+        case .libertadores:
+            participation = 2_360_000; win = 260_000; draw = 0; rankingShare = 0
+            topEightBonus = 0; topSixteenBonus = 0
+            stageFees = ["Round of 16": 990_000, "Quarter-Final": 1_340_000, "Semi-Final": 1_810_000, "Final": 5_500_000]
+            championBonus = 13_400_000
+            valuePillar = 0...0
+        case .sudamericana:
+            participation = 710_000; win = 90_000; draw = 0; rankingShare = 0
+            topEightBonus = 0; topSixteenBonus = 0
+            stageFees = ["Knockout Play-off": 390_000, "Round of 16": 470_000, "Quarter-Final": 550_000,
+                         "Semi-Final": 630_000, "Final": 1_570_000]
+            championBonus = 3_500_000
+            valuePillar = 0...0
+        // Concacaf: more than $5m to the champions.
+        case .concacafChampionsCup:
+            participation = 120_000; win = 20_000; draw = 0; rankingShare = 0
+            topEightBonus = 0; topSixteenBonus = 0
+            stageFees = ["Round of 16": 160_000, "Quarter-Final": 240_000, "Semi-Final": 390_000, "Final": 790_000]
+            championBonus = 2_400_000
+            valuePillar = 0...0
+        // AFC Elite: $800,000 to enter, $100,000 a win, $10m to the champions.
+        case .afcChampionsLeague:
+            participation = 630_000; win = 79_000; draw = 0; rankingShare = 0
+            topEightBonus = 0; topSixteenBonus = 0
+            stageFees = ["Round of 16": 157_000, "Quarter-Final": 315_000, "Semi-Final": 470_000, "Final": 3_150_000]
+            championBonus = 4_700_000
+            valuePillar = 0...0
+        case .afcChampionsLeagueTwo:
+            participation = 236_000; win = 39_000; draw = 0; rankingShare = 0
+            topEightBonus = 0; topSixteenBonus = 0
+            stageFees = ["Quarter-Final": 126_000, "Semi-Final": 190_000, "Final": 790_000]
+            championBonus = 1_180_000
+            valuePillar = 0...0
+        // CAF: $700,000 for the group stage, $4m in all for the champions.
+        case .cafChampionsLeague:
+            participation = 550_000; win = 0; draw = 0; rankingShare = 0
+            topEightBonus = 0; topSixteenBonus = 0
+            stageFees = ["Quarter-Final": 160_000, "Semi-Final": 240_000, "Final": 630_000]
+            championBonus = 1_570_000
+            valuePillar = 0...0
+        case .cafConfederationCup:
+            participation = 315_000; win = 0; draw = 0; rankingShare = 0
+            topEightBonus = 0; topSixteenBonus = 0
+            stageFees = ["Quarter-Final": 118_000, "Semi-Final": 157_000, "Final": 200_000]
+            championBonus = 790_000
+            valuePillar = 0...0
         }
     }
 

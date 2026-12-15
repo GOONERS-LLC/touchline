@@ -109,6 +109,15 @@ public struct CareerExtras: Codable {
     /// Days of rest already given in the current week, between a weekend match
     /// and a midweek European tie. The week's own recovery leaves them out.
     public var restDaysTaken: Int = 0
+    /// The world was built from a datapack, which decides its own leagues.
+    public var worldFromDatapack: Bool = false
+    /// How the managed nation's federation rates its coach, 0 to 100.
+    public var federationTrust: Int = 60
+    /// The user has picked his nation's squad himself.
+    public var nationalSquadChosen: Bool = false
+    /// National-team players who were at a club in the game when called up,
+    /// so one who has since left every club is known to have retired.
+    public var calledUpFromClubs: Set<UUID> = []
 
     public init() {}
 
@@ -143,7 +152,7 @@ public struct CareerExtras: Codable {
         case challenge
         case ironman
         case matchUnderway
-        case clubGamesSeeded, restDaysTaken
+        case clubGamesSeeded, restDaysTaken, worldFromDatapack, federationTrust, nationalSquadChosen, calledUpFromClubs
     }
 
     public init(from decoder: Decoder) throws {
@@ -188,5 +197,9 @@ public struct CareerExtras: Codable {
         matchUnderway = read(UUID.self, .matchUnderway)
         clubGamesSeeded = read(Bool.self, .clubGamesSeeded) ?? false
         restDaysTaken = read(Int.self, .restDaysTaken) ?? 0
+        worldFromDatapack = read(Bool.self, .worldFromDatapack) ?? false
+        federationTrust = read(Int.self, .federationTrust) ?? 60
+        nationalSquadChosen = read(Bool.self, .nationalSquadChosen) ?? false
+        calledUpFromClubs = read(Set<UUID>.self, .calledUpFromClubs) ?? []
     }
 }

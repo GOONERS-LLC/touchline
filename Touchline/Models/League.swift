@@ -450,7 +450,7 @@ public enum TableZone: String, CaseIterable, Hashable {
     public var displayName: String {
         switch self {
         case .champions: return "Champions"
-        case .europe: return "European places"
+        case .europe: return "Continental places"
         case .promotion: return "Automatic promotion"
         case .playOff: return "Play-offs"
         case .relegation: return "Relegation"

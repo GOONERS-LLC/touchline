@@ -531,7 +531,7 @@ public struct MatchHistoryView: View {
                 } else {
                     let europe = gameState.userEuropeanFixtures.filter { showUpcoming ? !$0.fixture.isPlayed : $0.fixture.isPlayed }
                     if !europe.isEmpty {
-                        Section("Europe") {
+                        Section("Continental Cups") {
                             ForEach(europe.indices, id: \.self) { index in
                                 europeanRow(europe[index].competition, europe[index].fixture, userClub: userClub)
                             }

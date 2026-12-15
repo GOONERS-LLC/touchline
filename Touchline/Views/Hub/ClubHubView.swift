@@ -105,7 +105,7 @@ struct ClubHubView: View {
 /// Competitions from Home: the table, fixtures, Europe and the news as tabs
 /// across the top.
 struct CompetitionsHubView: View {
-    enum Tab: String, CaseIterable { case table = "Table", fixtures = "Fixtures", europe = "Europe", news = "News" }
+    enum Tab: String, CaseIterable { case table = "Table", fixtures = "Fixtures", europe = "Continental", news = "News" }
     @State private var tab: Tab = .table
 
     var body: some View {

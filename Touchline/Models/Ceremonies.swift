@@ -248,7 +248,8 @@ extension GameState {
     /// any other domestic trophy, and Europe.
     func otherCompetitionRuns(for clubId: UUID, country: LeagueCountry) -> (leagueCup: String?, europe: [String]) {
         var leagueCup: String?
-        for cup in domesticCups where cup.country == country && cup.kind != .national && cup.kind != .superCup {
+        for cup in domesticCups where (cup.country == country || cup.kind == .clubWorldCup)
+            && cup.kind != .national && cup.kind != .superCup {
             let ties = season.fixtures.filter { $0.competition == cup.name && $0.involves(clubId: clubId) }
             guard !ties.isEmpty || cup.championClubId == clubId else { continue }
             let line: String

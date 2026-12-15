@@ -169,6 +169,12 @@ extension GameState {
                 if player.age <= 21 { under21[key(player), default: []].append(player.overall) }
             }
         }
+        // A nation in the game has a squad of its own: be in it or stay home.
+        var called = Set<UUID>(), inTheGame = Set<String>()
+        for team in nationalTeams {
+            inTheGame.insert(NationalTeam.normalisedNation(team.name))
+            called.formUnion(team.players.map(\.id))
+        }
         var away: [String] = []
         var young: [String] = []
         var first: [String] = []
@@ -176,7 +182,8 @@ extension GameState {
             guard let p = clubs[c].players.firstIndex(where: { $0.id == player.id }) else { continue }
             let wanted = places[player.primaryPosition.category] ?? 5
             let better = (senior[key(player)] ?? []).filter { $0 > player.overall }.count
-            if better < wanted {
+            let picked = inTheGame.contains(NationalTeam.normalisedNation(player.nationality)) ? called.contains(player.id) : better < wanted
+            if picked {
                 if (player.caps ?? 0) == 0 {
                     first.append(player.fullName)
                     clubs[c].players[p].boostMorale()

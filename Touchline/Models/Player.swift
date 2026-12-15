@@ -522,6 +522,9 @@ public struct Player: Codable, Identifiable, Hashable {
         case .portugal, .netherlands, .turkey: country = 0.55
         case .scotland, .belgium, .brazil, .mexico, .unitedStates, .russia: country = 0.45
         case .argentina, .austria, .switzerland, .denmark, .greece, .japan: country = 0.36
+        case .qatar, .unitedArabEmirates: country = 0.6
+        case .colombia, .uruguay, .ecuador, .peru, .paraguay, .chile, .egypt, .morocco,
+             .southAfrica, .tunisia, .algeria, .iran, .costaRica: country = 0.2
         default: country = 0.3
         }
         let level: Double

@@ -30,7 +30,7 @@ public enum EuropeanCompetitionBuilder {
         return try? JSONDecoder().decode(EuropeanDataFile.self, from: data)
     }
 
-    /// Builds all three European competitions from the loaded clubs, seeding real
+    /// Builds every continent's competitions from the loaded clubs, seeding real
     /// participants first and padding with the strongest eligible top-flight clubs.
     ///
     /// `qualifiers`, when given, replaces the bundled 2025-26 entry list with
@@ -39,7 +39,7 @@ public enum EuropeanCompetitionBuilder {
         from clubs: [Club],
         qualifiers: [EuropeanCompetition: [UUID]]? = nil
     ) -> [EuropeanCompetitionState] {
-        let dataFile = qualifiers == nil ? loadParticipantData() : nil
+        let dataFile = qualifiers?[.championsLeague] == nil ? loadParticipantData() : nil
         var results: [EuropeanCompetitionState] = []
         var alreadyEntered = Set<UUID>()
         // Normalised once: doing it inside the search below normalised every
@@ -53,7 +53,11 @@ public enum EuropeanCompetitionBuilder {
 
             // 1a. Clubs that qualified on merit last season.
             let target = competition.leaguePhaseCount
-            for id in qualifiers?[competition] ?? [] where participants.count < target {
+            // (Nobody has yet in a first season, or in a save from before the
+            // cups outside Europe: each country then sends its biggest clubs.)
+            let earned = qualifiers?[competition]
+                ?? (competition.continent == .uefa ? [] : competition.openingField(from: clubs))
+            for id in earned where participants.count < target {
                 guard let club = clubs.first(where: { $0.id == id }),
                       !usedNames.contains(club.name), !alreadyEntered.contains(id) else { continue }
                 participants.append(id)
@@ -90,7 +94,7 @@ public enum EuropeanCompetitionBuilder {
                     perCountry[club.leagueTier.country, default: 0] += 1
                 }
                 var eligible = clubs.filter {
-                    $0.leagueTier.isTopFlight && $0.leagueTier.country.competesInEurope
+                    $0.leagueTier.isTopFlight && competition.admits($0.leagueTier.country)
                         && !usedNames.contains($0.name) && !alreadyEntered.contains($0.id)
                 }
                 while participants.count < target, !eligible.isEmpty {
@@ -117,7 +121,7 @@ public enum EuropeanCompetitionBuilder {
             for id in participants { alreadyEntered.insert(id) }
 
             var state = EuropeanCompetitionState(competition: competition, participantClubIds: participants)
-            state.fixtures = generateLeaguePhase(for: competition, participantClubIds: participants)
+            state.fixtures = drawLeaguePhase(for: competition, participantClubIds: participants, clubs: clubs)
             results.append(state)
         }
 
@@ -142,6 +146,23 @@ public enum EuropeanCompetitionBuilder {
             .replacingOccurrences(of: "-", with: " ")
             .replacingOccurrences(of: " ", with: "")
         return stripped
+    }
+
+    /// Draws the league phase a few dozen times and keeps the draw with the
+    /// fewest meetings between clubs of one country.
+    private static func drawLeaguePhase(for competition: EuropeanCompetition, participantClubIds: [UUID],
+                                        clubs: [Club]) -> [EuropeanFixture] {
+        let entered = Set(participantClubIds)
+        var country: [UUID: LeagueCountry] = [:]
+        for club in clubs where entered.contains(club.id) { country[club.id] = club.leagueTier.country }
+        var best: [EuropeanFixture] = []
+        var fewest = Int.max
+        for _ in 0..<40 where fewest > 0 {
+            let draw = generateLeaguePhase(for: competition, participantClubIds: participantClubIds.shuffled())
+            let clashes = draw.filter { country[$0.homeClubId] == country[$0.awayClubId] }.count
+            if clashes < fewest { best = draw; fewest = clashes }
+        }
+        return best
     }
 
     /// Builds an 8-match (or 6 for UECL) Swiss-style league phase. Uses a single

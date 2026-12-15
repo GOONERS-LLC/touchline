@@ -183,9 +183,12 @@ struct HistoryView: View {
             let country = club.leagueTier.country
             names += gameState.leagues.filter { $0.tier.country == country }
                 .sorted { $0.tier.level < $1.tier.level }.map { $0.name }
-            names += gameState.domesticCups.filter { $0.country == country }.map { $0.name }
+            names += gameState.domesticCups.filter { $0.country == country && $0.kind != .clubWorldCup }.map { $0.name }
         }
-        names += EuropeanCompetition.allCases.map { $0.displayName }
+        let home = gameState.userClub?.leagueTier.country.continent ?? .uefa
+        names += EuropeanCompetition.cups(in: home).map(\.displayName)
+        names += EuropeanCompetition.allCases.map(\.displayName)
+        names.append(GameState.clubWorldCupName)
         let recorded = Set(history.honours.map { $0.competition })
         names += recorded.subtracting(names).sorted()
         var seen = Set<String>()

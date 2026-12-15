@@ -115,6 +115,8 @@ public enum SeasonCalendar {
         case .league: return [2, 4, 8, 13, 18, 23, 28].map(wednesday)
         case .trophy: return [3, 9, 14, 19, 24, 29].map(wednesday)
         case .superCup: return [saturday(1)]
+        // Five Saturdays in June and July, after the last league round.
+        case .clubWorldCup: return (42...46).map(saturday)
         }
     }
 
@@ -169,6 +171,9 @@ extension LeagueTier {
         case 292: return 40                // Swiss Challenge League: nine clubs, one rests each round
         case 311: return 34                // Major League Soccer
         case 312: return 31                // USL Championship: 25 clubs, one rests each round
+        case 361: return 33                // Copa de Primera: three rounds of eleven
+        case 431: return 33                // Qatar Stars League: 22 plus the split
+        case 471: return 36                // Liga FPD: four rounds of nine
         case 101: return 40                // Belgian Pro League: 30 plus the play-offs
         default: return doubleRoundRobin
         }

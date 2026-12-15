@@ -177,6 +177,23 @@ public struct LeagueEconomy {
         case .bra1: return make(equal: 10, star: 30, merit: (10, 1), revenue: [(46, 16), (63, 60), (77, 285)])
         case .bra2: return make(equal: 2, star: 1, revenue: [(54, 5), (56, 10), (59, 20)])
         case .arg1: return make(equal: 1.8, star: 4, merit: (0.5, 0), revenue: [(36, 6), (51, 25), (71, 140)])
+        // Further afield: estimates from published club accounts and TV deals.
+        case .col1: return make(equal: 0.9, star: 0.4, merit: (0.3, 0), revenue: [(40, 2), (48, 6), (62, 22)])
+        case .uru1: return make(equal: 0.4, star: 0.8, revenue: [(40, 1), (46, 2.5), (60, 24)])
+        case .ecu1: return make(equal: 0.8, star: 0.4, revenue: [(40, 1.5), (46, 4), (62, 18)])
+        case .per1: return make(equal: 0.5, star: 0.9, revenue: [(36, 1), (42, 3), (54, 20)])
+        case .par1: return make(equal: 0.6, star: 0.8, revenue: [(40, 1.5), (46, 4), (58, 18)])
+        case .chi1: return make(equal: 1.6, star: 0.8, revenue: [(40, 3), (46, 6), (56, 28)])
+        case .egy1: return make(equal: 0.4, star: 1.2, revenue: [(40, 1.5), (46, 4), (64, 40)])
+        case .mar1: return make(equal: 0.5, star: 0.3, revenue: [(40, 1.5), (46, 3.5), (58, 14)])
+        case .rsa1: return make(equal: 1.4, merit: (0.8, 0), revenue: [(38, 2.5), (46, 5), (64, 22)])
+        case .tun1: return make(equal: 0.2, star: 0.2, revenue: [(34, 0.7), (42, 2), (58, 10)])
+        case .alg1: return make(equal: 0.3, star: 0.2, revenue: [(36, 2), (44, 4), (54, 12)])
+        case .qat1: return make(equal: 3, star: 2, merit: (1, 0.1), revenue: [(42, 10), (50, 18), (65, 60)])
+        case .uae1: return make(equal: 2.5, star: 1.5, merit: (1, 0.1), revenue: [(42, 9), (50, 16), (62, 50)])
+        case .irn1: return make(equal: 0.2, star: 0.3, revenue: [(40, 2), (46, 4), (56, 12)])
+        case .chn1: return make(equal: 1.2, star: 0.3, revenue: [(38, 7), (44, 13), (52, 45)])
+        case .crc1: return make(equal: 0.2, star: 0.3, revenue: [(35, 0.7), (40, 1.5), (47, 6)])
         default: return lowerDivision(tier)
         }
     }
@@ -238,8 +255,13 @@ public enum CupMoney {
             }
         case .trophy:
             return geometric(total: cup.country == .england ? 150_000 : 60_000, rounds: cup.rounds.count)
+        case .clubWorldCup:
+            // 2025: $40m to the winner of the final, $21m a semi-final,
+            // $13.1m a quarter-final, $7.5m the round of 16.
+            return [31_500_000, 23_600_000, 16_500_000, 10_300_000, 5_900_000]
         case .superCup:
             switch cup.country {
+            case .saudiArabia: return [1_000_000]
             case .england: return [0]                         // the Community Shield pays nothing
             case .spain: return [7_700_000, 1_300_000]        // Supercopa (in Saudi Arabia)
             case .italy: return [6_800_000, 1_400_000]        // Supercoppa: €8m to the winner

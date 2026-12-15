@@ -36,7 +36,7 @@ struct CelebrationView: View {
         case .champions: return "CHAMPIONS"
         case .promotion: return "PROMOTED"
         case .cup: return "CUP WINNERS"
-        case .europe: return "KINGS OF EUROPE"
+        case .europe: return "KINGS OF \((club?.leagueTier.country.continent ?? .uefa).continentName.uppercased())"
         }
     }
 

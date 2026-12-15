@@ -42,6 +42,20 @@ public struct Currency: Equatable {
         case .serbia: return Currency(symbol: "RSD ", name: "dinars", rate: 137)
         case .ukraine: return Currency(symbol: "₴", name: "hryvnias", rate: 52)
         case .russia: return Currency(symbol: "₽", name: "roubles", rate: 115)
+        case .brazil: return Currency(symbol: "R$ ", name: "reais", rate: 7.2)
+        case .argentina, .colombia, .uruguay, .peru, .paraguay, .chile, .ecuador, .costaRica:
+            // Transfers there are agreed in US dollars.
+            return Currency(symbol: "$", name: "dollars", rate: 1.27)
+        case .australia: return Currency(symbol: "A$", name: "Australian dollars", rate: 2.0)
+        case .japan: return Currency(symbol: "¥", name: "yen", rate: 200)
+        case .china: return Currency(symbol: "CN¥", name: "yuan", rate: 9.3)
+        case .southKorea: return Currency(symbol: "₩", name: "won", rate: 1850)
+        case .saudiArabia: return Currency(symbol: "SAR ", name: "riyals", rate: 4.8)
+        case .qatar: return Currency(symbol: "QAR ", name: "riyals", rate: 4.6)
+        case .unitedArabEmirates: return Currency(symbol: "AED ", name: "dirhams", rate: 4.7)
+        case .southAfrica: return Currency(symbol: "R ", name: "rand", rate: 23)
+        case .egypt, .morocco, .tunisia, .algeria, .iran:
+            return Currency(symbol: "$", name: "dollars", rate: 1.27)
         default: return .pound
         }
     }

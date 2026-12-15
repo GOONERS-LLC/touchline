@@ -129,12 +129,13 @@ extension GameState {
         // his nation too.
         let tactical = 1.0 + Double(manager.tactical - 60) / 660.0
         var config = MatchEngine.SimulationConfig(
-            neutralVenue: true,
+            // Finals are at a neutral ground, qualifiers home and away.
+            neutralVenue: due.tournament.kind.isFinals,
             matchWeek: 1,
             competition: due.tournament.title,
             date: due.fixture.date ?? season.currentDate,
             // Group games can be drawn; knockout ties go to extra time and penalties.
-            isKnockout: !due.fixture.stage.hasPrefix("Group"),
+            isKnockout: !due.fixture.stage.hasPrefix("Group") && due.tournament.kind != .friendlies,
             homeCoachingMultiplier: userIsHome ? tactical : 1.0,
             awayCoachingMultiplier: userIsHome ? 1.0 : tactical
         )
@@ -175,27 +176,11 @@ extension GameState {
             sender: "\(nation) Federation"
         )
         // The rest of the day's matches, and the next round if this one is done.
-        updateInternationalRankings(homeId: home.id, awayId: away.id, homeGoals: result.homeGoals, awayGoals: result.awayGoals, weight: due.tournament.kind.rankingWeight)
+        if let played = tournament.fixtures.first(where: { $0.id == due.fixture.id }) {
+            updateRankings(after: [(played, due.tournament.kind.rankingWeight)])
+        }
+        giveCaps(to: (userIsHome ? homeSide : awaySide).tactics.startingXI)
         advanceInternationalTournaments()
         return report
-    }
-
-    /// Updates FIFA world rankings after an international match.
-    func updateInternationalRankings(homeId: String, awayId: String, homeGoals: Int, awayGoals: Int, weight: Double) {
-        guard let hIdx = nationalTeams.firstIndex(where: { $0.id == homeId }),
-              let aIdx = nationalTeams.firstIndex(where: { $0.id == awayId }) else { return }
-        let hRank = nationalTeams[hIdx].fifaRanking ?? 100
-        let aRank = nationalTeams[aIdx].fifaRanking ?? 100
-        let upset = (homeGoals > awayGoals && hRank > aRank) || (awayGoals > homeGoals && aRank > hRank)
-        if upset && weight >= 20 {
-            let step = max(1, Int(weight / 15))
-            if homeGoals > awayGoals {
-                nationalTeams[hIdx].fifaRanking = max(1, hRank - step)
-                nationalTeams[aIdx].fifaRanking = aRank + step
-            } else {
-                nationalTeams[aIdx].fifaRanking = max(1, aRank - step)
-                nationalTeams[hIdx].fifaRanking = hRank + step
-            }
-        }
     }
 }

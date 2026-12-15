@@ -44,6 +44,22 @@ extension LeagueCountry {
         case .southKorea: return 44
         case .romania: return 42
         case .australia: return 40
+        case .colombia: return 55
+        case .uruguay: return 53
+        case .ecuador: return 52
+        case .peru: return 46
+        case .paraguay: return 50
+        case .chile: return 50
+        case .egypt: return 50
+        case .morocco: return 50
+        case .southAfrica: return 46
+        case .tunisia: return 45
+        case .algeria: return 46
+        case .qatar: return 48
+        case .unitedArabEmirates: return 49
+        case .iran: return 46
+        case .china: return 45
+        case .costaRica: return 40
         }
     }
 }
@@ -74,6 +90,13 @@ extension EuropeanCompetition {
         case .championsLeague: return 1.0
         case .europaLeague: return 0.55
         case .conferenceLeague: return 0.35
+        // The league's own prestige already reflects the standard of football.
+        case .libertadores: return 0.9
+        case .sudamericana: return 0.45
+        case .concacafChampionsCup, .afcChampionsLeague: return 0.6
+        case .afcChampionsLeagueTwo: return 0.25
+        case .cafChampionsLeague: return 0.6
+        case .cafConfederationCup: return 0.3
         }
     }
 }

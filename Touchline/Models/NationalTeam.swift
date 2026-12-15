@@ -89,6 +89,8 @@ public struct NationalTeam: Codable, Identifiable, Hashable {
     public var fifaRanking: Int?
     public var coach: String?
     public var players: [Player]
+    /// World ranking points (nil until the first result is counted).
+    public var rankingPoints: Double? = nil
 
     public init(
         id: String,

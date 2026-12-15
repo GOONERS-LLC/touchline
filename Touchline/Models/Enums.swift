@@ -827,6 +827,38 @@ public enum LeagueTier: Int, Codable, CaseIterable, Identifiable, Comparable, Ha
     case ukr1 = 301, ukr2 = 302, ukr3 = 303, ukr4 = 304
     // United States
     case usa1 = 311, usa2 = 312, usa3 = 313, usa4 = 314
+    // Colombia
+    case col1 = 321, col2 = 322, col3 = 323, col4 = 324
+    // Uruguay
+    case uru1 = 331, uru2 = 332, uru3 = 333, uru4 = 334
+    // Ecuador
+    case ecu1 = 341, ecu2 = 342, ecu3 = 343, ecu4 = 344
+    // Peru
+    case per1 = 351, per2 = 352, per3 = 353, per4 = 354
+    // Paraguay
+    case par1 = 361, par2 = 362, par3 = 363, par4 = 364
+    // Chile
+    case chi1 = 371, chi2 = 372, chi3 = 373, chi4 = 374
+    // Egypt
+    case egy1 = 381, egy2 = 382, egy3 = 383, egy4 = 384
+    // Morocco
+    case mar1 = 391, mar2 = 392, mar3 = 393, mar4 = 394
+    // South Africa
+    case rsa1 = 401, rsa2 = 402, rsa3 = 403, rsa4 = 404
+    // Tunisia
+    case tun1 = 411, tun2 = 412, tun3 = 413, tun4 = 414
+    // Algeria
+    case alg1 = 421, alg2 = 422, alg3 = 423, alg4 = 424
+    // Qatar
+    case qat1 = 431, qat2 = 432, qat3 = 433, qat4 = 434
+    // United Arab Emirates
+    case uae1 = 441, uae2 = 442, uae3 = 443, uae4 = 444
+    // Iran
+    case irn1 = 451, irn2 = 452, irn3 = 453, irn4 = 454
+    // China
+    case chn1 = 461, chn2 = 462, chn3 = 463, chn4 = 464
+    // Costa Rica
+    case crc1 = 471, crc2 = 472, crc3 = 473, crc4 = 474
 
     // MARK: Back-compat aliases
     public static let premierLeague = LeagueTier.eng1
@@ -964,6 +996,23 @@ public enum LeagueCountry: String, Codable, CaseIterable, Identifiable, Hashable
     case switzerland
     case ukraine
     case unitedStates
+    // Indices 32-47: added so the continental cups outside Europe are full.
+    case colombia
+    case uruguay
+    case ecuador
+    case peru
+    case paraguay
+    case chile
+    case egypt
+    case morocco
+    case southAfrica
+    case tunisia
+    case algeria
+    case qatar
+    case unitedArabEmirates
+    case iran
+    case china
+    case costaRica
 
     public var id: String { rawValue }
 
@@ -1012,6 +1061,22 @@ public enum LeagueCountry: String, Codable, CaseIterable, Identifiable, Hashable
         case .switzerland: return "Switzerland"
         case .ukraine: return "Ukraine"
         case .unitedStates: return "United States"
+        case .colombia: return "Colombia"
+        case .uruguay: return "Uruguay"
+        case .ecuador: return "Ecuador"
+        case .peru: return "Peru"
+        case .paraguay: return "Paraguay"
+        case .chile: return "Chile"
+        case .egypt: return "Egypt"
+        case .morocco: return "Morocco"
+        case .southAfrica: return "South Africa"
+        case .tunisia: return "Tunisia"
+        case .algeria: return "Algeria"
+        case .qatar: return "Qatar"
+        case .unitedArabEmirates: return "United Arab Emirates"
+        case .iran: return "Iran"
+        case .china: return "China"
+        case .costaRica: return "Costa Rica"
         }
     }
 
@@ -1049,6 +1114,22 @@ public enum LeagueCountry: String, Codable, CaseIterable, Identifiable, Hashable
         case .switzerland: return "SUI"
         case .ukraine: return "UKR"
         case .unitedStates: return "USA"
+        case .colombia: return "COL"
+        case .uruguay: return "URU"
+        case .ecuador: return "ECU"
+        case .peru: return "PER"
+        case .paraguay: return "PAR"
+        case .chile: return "CHI"
+        case .egypt: return "EGY"
+        case .morocco: return "MAR"
+        case .southAfrica: return "RSA"
+        case .tunisia: return "TUN"
+        case .algeria: return "ALG"
+        case .qatar: return "QAT"
+        case .unitedArabEmirates: return "UAE"
+        case .iran: return "IRN"
+        case .china: return "CHN"
+        case .costaRica: return "CRC"
         }
     }
 
@@ -1122,6 +1203,22 @@ public enum LeagueCountry: String, Codable, CaseIterable, Identifiable, Hashable
         case (.switzerland, 1): return "Swiss Super League"
         case (.ukraine, 1): return "Ukrainian Premier League"
         case (.unitedStates, 1): return "Major League Soccer"
+        case (.colombia, 1): return "Liga DIMAYOR"
+        case (.uruguay, 1): return "Liga AUF Uruguaya"
+        case (.ecuador, 1): return "LigaPro Serie A"
+        case (.peru, 1): return "Liga 1"
+        case (.paraguay, 1): return "Copa de Primera"
+        case (.chile, 1): return "Liga de Primera"
+        case (.egypt, 1): return "Egyptian Premier League"
+        case (.morocco, 1): return "Botola Pro"
+        case (.southAfrica, 1): return "South African Premiership"
+        case (.tunisia, 1): return "Tunisian Ligue 1"
+        case (.algeria, 1): return "Algerian Ligue 1"
+        case (.qatar, 1): return "Qatar Stars League"
+        case (.unitedArabEmirates, 1): return "UAE Pro League"
+        case (.iran, 1): return "Persian Gulf Pro League"
+        case (.china, 1): return "Chinese Super League"
+        case (.costaRica, 1): return "Liga FPD"
         default: return "\(displayName) Division \(level)"
         }
     }
@@ -1187,6 +1284,22 @@ public enum LeagueCountry: String, Codable, CaseIterable, Identifiable, Hashable
         case (.switzerland, 1): return 12
         case (.ukraine, 1): return 16
         case (.unitedStates, 1): return 30
+        case (.colombia, 1): return 20
+        case (.uruguay, 1): return 16
+        case (.ecuador, 1): return 16
+        case (.peru, 1): return 18
+        case (.paraguay, 1): return 12
+        case (.chile, 1): return 16
+        case (.egypt, 1): return 20
+        case (.morocco, 1): return 16
+        case (.southAfrica, 1): return 16
+        case (.tunisia, 1): return 16
+        case (.algeria, 1): return 16
+        case (.qatar, 1): return 12
+        case (.unitedArabEmirates, 1): return 14
+        case (.iran, 1): return 18
+        case (.china, 1): return 16
+        case (.costaRica, 1): return 10
         default: return 18
         }
     }
@@ -1202,13 +1315,7 @@ public enum LeagueCountry: String, Codable, CaseIterable, Identifiable, Hashable
     /// Whether this country's clubs enter UEFA competitions. Non-European
     /// leagues never do, and Russian clubs are suspended from UEFA events.
     public var competesInEurope: Bool {
-        switch self {
-        case .argentina, .australia, .brazil, .japan, .southKorea, .mexico,
-             .saudiArabia, .unitedStates, .russia:
-            return false
-        default:
-            return true
-        }
+        continent == .uefa && self != .russia
     }
 
     /// League places that lead to each UEFA competition (Champions League,
@@ -1224,8 +1331,9 @@ public enum LeagueCountry: String, Codable, CaseIterable, Identifiable, Hashable
         }
     }
 
-    /// European qualification slots granted by this country's top flight.
+    /// Continental places granted by this country's top flight.
     public var europeanSlots: Int {
+        if continent != .uefa { return continentalPlaces.reduce(0) { $0 + $1.places } }
         switch self {
         case .england, .spain, .italy, .germany: return 4
         case .france, .portugal, .netherlands: return 3

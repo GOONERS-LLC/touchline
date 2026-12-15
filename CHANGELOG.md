@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Sixteen more countries with their top divisions: Colombia, Uruguay,
+  Ecuador, Peru, Paraguay, Chile, Egypt, Morocco, South Africa, Tunisia,
+  Algeria, Qatar, the United Arab Emirates, Iran, China and Costa Rica.
+- Continental cups outside Europe, each with a full field from its own
+  continent: Copa Libertadores, Copa Sudamericana, CONCACAF Champions Cup,
+  both AFC Champions Leagues, the CAF Champions League and Confederation
+  Cup. A 32-club Club World Cup is held every fourth summer.
+- International management counts: last season's qualifying decides who goes
+  to a finals, you call up the squad, players age and retire, every result
+  moves the world ranking, and the federation can lose its trust in you.
+- National squads use the players at clubs in your game. Several African,
+  Asian and Caribbean nations no longer play in European qualifying.
+
 - The player list can no longer be sorted by role. That sort put every
   goalkeeper first and stayed on when you changed filters, so "Within
   budget" looked like it only found keepers. The Role filter is unchanged.

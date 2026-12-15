@@ -28,7 +28,7 @@ public struct Achievement: Identifiable, Hashable {
         Achievement(id: "top_flight_title", title: "Top of the Pile", detail: "Win a top-flight league title.", icon: "crown.fill", mode: nil),
         Achievement(id: "cup_win", title: "Cup Glory", detail: "Win a domestic cup.", icon: "trophy", mode: nil),
         Achievement(id: "double", title: "The Double", detail: "Win the league and the domestic cup in the same season.", icon: "2.circle.fill", mode: nil),
-        Achievement(id: "europe_win", title: "Kings of Europe", detail: "Win a European competition.", icon: "star.circle.fill", mode: nil),
+        Achievement(id: "europe_win", title: "Kings of the Continent", detail: "Win a continental cup, such as the Champions League or the Copa Libertadores.", icon: "star.circle.fill", mode: nil),
         Achievement(id: "treble", title: "The Treble", detail: "League, cup and Europe in one season.", icon: "3.circle.fill", mode: nil),
         Achievement(id: "invincibles", title: "Invincibles", detail: "Go a whole league season unbeaten.", icon: "checkmark.shield.fill", mode: nil),
         Achievement(id: "centurions", title: "Centurions", detail: "Reach 100 league points in a season.", icon: "100.circle", mode: nil),

@@ -20,6 +20,8 @@ public enum CupKind: String, Codable, Hashable {
     case trophy
     /// Champions against cup winners before the season (Community Shield).
     case superCup
+    /// The Club World Cup: clubs from every continent, every fourth summer.
+    case clubWorldCup
 }
 
 public struct DomesticCupState: Codable, Hashable, Identifiable {
@@ -100,6 +102,19 @@ public enum DomesticCups {
         case .southKorea: return "Korea Cup"
         case .mexico: return "Copa MX"
         case .unitedStates: return "U.S. Open Cup"
+        case .saudiArabia: return "King's Cup"
+        case .colombia: return "Copa Colombia"
+        case .uruguay: return "Copa Uruguay"
+        case .ecuador: return "Copa Ecuador"
+        case .peru: return "Copa Perú"
+        case .paraguay: return "Copa Paraguay"
+        case .chile: return "Copa Chile"
+        case .morocco: return "Throne Cup"
+        case .southAfrica: return "Nedbank Cup"
+        case .qatar: return "Emir of Qatar Cup"
+        case .unitedArabEmirates: return "UAE President's Cup"
+        case .iran: return "Hazfi Cup"
+        case .china: return "Chinese FA Cup"
         default: return "\(country.displayName) Cup"
         }
     }
@@ -111,6 +126,9 @@ public enum DomesticCups {
         case .scotland: return ("Scottish League Cup", 1...4)
         case .portugal: return ("Taça da Liga", 1...2)
         case .japan: return ("J.League Cup", 1...3)
+        case .egypt: return ("Egyptian League Cup", 1...1)
+        case .southAfrica: return ("Carling Knockout", 1...1)
+        case .unitedArabEmirates: return ("UAE League Cup", 1...1)
         default: return nil
         }
     }
@@ -157,6 +175,17 @@ public enum DomesticCups {
         case .romania: return "Supercupa României"
         case .saudiArabia: return "Saudi Super Cup"
         case .southKorea: return "Korean Super Cup"
+        case .colombia: return "Superliga Colombiana"
+        case .uruguay: return "Supercopa Uruguaya"
+        case .ecuador: return "Supercopa Ecuador"
+        case .paraguay: return "Supercopa Paraguay"
+        case .chile: return "Supercopa de Chile"
+        case .egypt: return "Egyptian Super Cup"
+        case .tunisia: return "Tunisian Super Cup"
+        case .algeria: return "Algerian Super Cup"
+        case .unitedArabEmirates: return "UAE Super Cup"
+        case .iran: return "Iranian Super Cup"
+        case .china: return "Chinese FA Super Cup"
         default: return nil
         }
     }

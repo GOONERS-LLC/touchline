@@ -2,11 +2,8 @@
 //  WorldScope.swift
 //  Touchline
 //
-//  Which countries' club football is in the game. Club leagues are European
-//  plus North America; Australia, Asia, Africa and South America have no
-//  club leagues, though their national teams still play in international
-//  tournaments (their squads are stored with the national teams, not drawn
-//  from club squads).
+//  Which countries' club football is in the game: every country listed in
+//  `LeagueCountry`, on all five continents that run a club championship.
 //
 
 import Foundation
@@ -14,12 +11,7 @@ import Foundation
 extension LeagueCountry {
     /// Whether this country's club leagues are part of the world.
     public var hasClubLeagues: Bool {
-        switch self {
-        case .argentina, .brazil, .australia, .japan, .southKorea, .saudiArabia:
-            return false
-        default:
-            return true
-        }
+        true
     }
 }
 
@@ -58,9 +50,8 @@ extension GameState {
         return min(slots.count, slots.filter { $0 < season.currentWeek }.count + 1)
     }
 
-    /// Takes the leagues of countries no longer in the game (Australia,
-    /// Asia, Africa and South America) out of an older save, between
-    /// seasons. A league is left alone if the user's own club is in it.
+    /// Takes the leagues of countries not in the game (none at present) out
+    /// of an older save, between seasons. A league is left alone if the user's own club is in it.
     /// Players on loan at the departing clubs go back to their own clubs.
     func pruneLeaguesOutsideTheGame() {
         let removedTiers = Set(leagues.map(\.tier).filter { !$0.country.hasClubLeagues })

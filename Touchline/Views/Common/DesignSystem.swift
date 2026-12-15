@@ -203,9 +203,9 @@ enum EuropeanNight: Equatable {
 
     init(competition: String) {
         let c = competition.lowercased()
-        if c.contains("champions") { self = .champions }
-        else if c.contains("europa") { self = .europa }
-        else if c.contains("conference") { self = .conference }
+        if c.contains("champions") || c.contains("libertadores") { self = .champions }
+        else if c.contains("europa") || c.contains("sudamericana") { self = .europa }
+        else if c.contains("conference") || c.contains("confederation") { self = .conference }
         else { self = .none }
     }
 

@@ -163,7 +163,7 @@ struct NationalMatchSection: View {
                         .foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
-                NavigationLink("Pick the Squad") { NationalSquadView() }
+                NavigationLink("Pick the Eleven") { NationalSquadView() }
                 Button {
                     report = gameState.playInternationalMatch()
                     try? SaveManager.shared.autoSave(gameState: gameState)
@@ -175,13 +175,16 @@ struct NationalMatchSection: View {
                 let opponent = gameState.nationalTeam(withId: opponentId)?.name ?? opponentId
                 Text("Next: v \(opponent), \(next.tournament.title) \(next.fixture.stage)\(next.fixture.date.map { " on \(GameState.longDateText($0))" } ?? "")")
                     .font(.subheadline)
-                NavigationLink("Pick the Squad") { NationalSquadView() }
+                NavigationLink("Pick the Eleven") { NationalSquadView() }
             } else {
                 Text("No international matches scheduled yet.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                NavigationLink("Pick the Squad") { NationalSquadView() }
+                NavigationLink("Pick the Eleven") { NationalSquadView() }
             }
+            NavigationLink("Call Up the Squad") { NationalCallUpView() }
+            LabeledContent("Federation's trust", value: "\(gameState.extras.federationTrust) of 100")
+                .accessibilityHint("Below 20 you lose the job")
             if let last = gameState.lastInternationalReport {
                 NavigationLink {
                     InternationalMatchReportView(report: last)

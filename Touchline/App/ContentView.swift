@@ -1592,7 +1592,7 @@ public struct StandingsView: View {
 
                 Section {
                     leaguePicker(current: league)
-                    let hasCup = gameState.domesticCups.contains(where: { $0.country == league.tier.country })
+                    let hasCup = gameState.domesticCups.contains(where: { $0.country == league.tier.country || $0.kind == .clubWorldCup })
                     let hasPreseason = gameState.season.fixtures.contains { GameState.isPreseason($0.competition) }
                     GFTabs(selection: $view, options: LeagueView.allCases
                         .filter { (hasCup || $0 != .cup) && (hasPreseason || $0 != .preseason) }
@@ -1601,7 +1601,8 @@ public struct StandingsView: View {
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 }
 
-                let countryCups = gameState.domesticCups.filter { $0.country == league.tier.country }
+                let countryCups = gameState.domesticCups.filter { $0.country == league.tier.country && $0.kind != .clubWorldCup }
+                    + gameState.domesticCups.filter { $0.kind == .clubWorldCup }
                 if view == .cup, let cup = countryCups.first(where: { $0.name == selectedCupName }) ?? countryCups.first {
                     if countryCups.count > 1 {
                         Section {
@@ -1840,7 +1841,7 @@ public struct StandingsView: View {
                     RoundedRectangle(cornerRadius: 2)
                         .fill(zoneColor(zone))
                         .frame(width: 12, height: 12)
-                    Text(zone.displayName)
+                    Text(zone == .europe ? league.tier.country.continentalPlacesTitle : zone.displayName)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -5218,7 +5219,24 @@ public struct NegotiationView: View {
 
 public struct EuropeanCompetitionsView: View {
     @Environment(GameState.self) private var gameState
-    @State private var selectedCompetition: EuropeanCompetition = .championsLeague
+    @State private var chosenCompetition: EuropeanCompetition?
+
+    /// The cup on show: the one picked, else the one your club is in, else
+    /// the biggest on your continent.
+    private var selectedCompetition: EuropeanCompetition {
+        if let chosenCompetition { return chosenCompetition }
+        if let uid = gameState.userClubId,
+           let mine = gameState.europeanCompetitions.first(where: { $0.participantClubIds.contains(uid) }) {
+            return mine.competition
+        }
+        let continent = gameState.userClub?.leagueTier.country.continent ?? .uefa
+        return EuropeanCompetition.cups(in: continent).first ?? .championsLeague
+    }
+
+    private var competitionChoice: Binding<EuropeanCompetition> {
+        Binding(get: { selectedCompetition },
+                set: { chosenCompetition = $0; selectedMatchweek = nil })
+    }
     /// The matchweek whose results and fixtures are shown (nil = latest played).
     @State private var selectedMatchweek: Int?
 
@@ -5229,12 +5247,12 @@ public struct EuropeanCompetitionsView: View {
     public var body: some View {
         List {
             Section {
-                Picker("Competition", selection: $selectedCompetition) {
+                Picker("Competition", selection: competitionChoice) {
                     ForEach(EuropeanCompetition.allCases) { comp in
                         Text(comp.displayName).tag(comp)
                     }
                 }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
                 .accessibilityLabel("Select competition")
             }
 
@@ -5304,17 +5322,17 @@ public struct EuropeanCompetitionsView: View {
                     }
                 }
             } else {
-                Text("No European competitions loaded.")
+                Text("This cup is not being played this season.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
-        .navigationTitle("European Competitions")
+        .navigationTitle("Continental Cups")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 HomeBackButton()
-                    .accessibilityLabel("Close European Competitions")
+                    .accessibilityLabel("Close Continental Cups")
             }
         }
     }

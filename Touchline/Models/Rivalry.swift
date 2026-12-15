@@ -67,15 +67,20 @@ extension DataLoader {
         guard let url = Bundle.main.url(forResource: "rivalries", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let file = try? JSONDecoder().decode(RivalryFile.self, from: data) else { return [] }
-        var idByName: [String: UUID] = [:]
-        for club in clubs where idByName[club.name] == nil {
-            idByName[club.name] = club.id
-        }
+        // Clubs in different countries share names (Barcelona, Everton,
+        // Nacional), so a derby is between two clubs of one country first.
+        let byName = Dictionary(grouping: clubs, by: \.name)
         // The file uses full names ("1. FC Köln"); clubs go by common ones.
-        func id(_ name: String) -> UUID? { idByName[name] ?? idByName[Club.commonName(name)] }
+        func named(_ name: String) -> [Club] { byName[name] ?? byName[Club.commonName(name)] ?? [] }
         return file.rivalries.compactMap { entry in
-            guard let a = id(entry.clubA), let b = id(entry.clubB), a != b else { return nil }
-            return Rivalry(clubA: a, clubB: b, name: entry.name, intensity: entry.intensity)
+            let first = named(entry.clubA), second = named(entry.clubB)
+            var pair: (Club, Club)?
+            for a in first where pair == nil {
+                if let b = second.first(where: { $0.id != a.id && $0.leagueTier.country == a.leagueTier.country }) { pair = (a, b) }
+            }
+            if pair == nil, let a = first.first, let b = second.first, a.id != b.id { pair = (a, b) }
+            guard let (a, b) = pair else { return nil }
+            return Rivalry(clubA: a.id, clubB: b.id, name: entry.name, intensity: entry.intensity)
         }
     }
 }
