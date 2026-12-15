@@ -1,0 +1,50 @@
+name: Simulator tests
+on:
+  push:
+    branches: [ "tests/**" ]
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+      - name: Project
+        run: |
+          LATEST=$(ls -d /Applications/Xcode*.app | grep -viE "beta|rc" | sort -V | tail -1)
+          sudo xcode-select -s "$LATEST"
+          brew install xcodegen
+          xcodegen generate
+      - name: Tests
+        run: |
+          SIM=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in sorted(d.items(), reverse=True) if "iOS" in k for x in v if x["name"].startswith("iPhone")))')
+          xcrun simctl boot "$SIM" || true
+          xcrun simctl bootstatus "$SIM" -b
+          set -o pipefail
+          ( sudo sample Touchline 40 2 -wait -mayDie -file "$RUNNER_TEMP/prof.txt" ) > "$RUNNER_TEMP/sample.log" 2>&1 &
+          xcodebuild test -project Touchline.xcodeproj -scheme Touchline -only-testing:TouchlineUITests/MatchFlowTests/testHalfSeasonCareerStillPlays -only-testing:TouchlineUITests/MatchFlowTests/testThreeSeasons -destination "id=$SIM" \
+            -resultBundlePath "$RUNNER_TEMP/t.xcresult" CODE_SIGNING_ALLOWED=NO SWIFT_OPTIMIZATION_LEVEL=-O 2>&1 \
+            | { grep -E "Test Case|error:|crash|Terminating|fatal|Fatal|SOAK|Assertion|DBG:|failed to initialize" || true; } | tail -1500
+      - name: Profile
+        if: always()
+        run: |
+          cat "$RUNNER_TEMP/sample.log" || true
+          sudo awk "{n=0; for(i=1;i<=NF;i++) if(\$i ~ /^[0-9]+$/){n=\$i;break}; if(n>=300) print}" "$RUNNER_TEMP/prof.txt" | cut -c1-230 | head -500 || true
+          sudo grep -A60 "Sort by top" "$RUNNER_TEMP/prof.txt" | cut -c1-200 || true
+      - name: App log
+        if: always()
+        run: |
+          xcrun simctl spawn booted log show --last 160m --style compact --predicate 'process == "Touchline" AND (eventMessage CONTAINS "SOAK" OR eventMessage CONTAINS "Fatal")' | tail -700 || true
+          for f in $(ls -t ~/Library/Logs/DiagnosticReports/Touchline*.ips 2>/dev/null | head -3); do
+            echo "== $f"; python3 - "$f" <<'PY'
+          import json,sys
+          t=open(sys.argv[1]).read().split("\n",1)[1]; d=json.loads(t)
+          print(d.get("asi")); print(d.get("exception"))
+          th=d["threads"][d.get("faultingThread",0)]
+          for fr in th["frames"][:25]: print(fr.get("symbol"), fr.get("sourceFile"), fr.get("sourceLine"))
+          PY
+          done
