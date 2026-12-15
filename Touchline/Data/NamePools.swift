@@ -171,8 +171,6 @@ public enum NamePools {
             "Shevchenko Kovalenko Bondarenko Tkachenko Kravchenko Boyko Koval Melnyk Savchenko Rudenko Marchenko Lysenko"),
     ]
 
-    }
-
     /// A believable name and nationality for a player at a club in `country`:
     /// mostly home-grown, with a share of foreign players as in real squads.
     public static func randomIdentity(for country: LeagueCountry) -> (first: String, last: String, nationality: String) {
