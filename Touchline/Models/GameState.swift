@@ -5466,7 +5466,9 @@ public final class GameState: Codable {
         advanceInternationalTournaments(through: String(format: "%d-07-31", startYearInt))
         scheduleInternationalEditions(forSeasonStarting: startYearInt)
         pruneInternationalTournaments()
+        // Retirements leave gaps, so the squads are picked once more.
         ageNationalPlayersAbroad()
+        callUpNationalSquads()
         
         playStats.seasons += 1
         // Reset player seasonal match statistics and roll contracts forward.
