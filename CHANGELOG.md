@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.0.0] - 2026-12-15
+
 - Sixteen more countries with their top divisions: Colombia, Uruguay,
   Ecuador, Peru, Paraguay, Chile, Egypt, Morocco, South Africa, Tunisia,
   Algeria, Qatar, the United Arab Emirates, Iran, China and Costa Rica.
@@ -50,6 +52,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Ironman, which keeps one save and counts every match that kicks off.
 - A counter-offer no longer stands after you take out the sell-on or add-on
   it was based on.
+
+## [4.4.7] - 2026-12-15
+
+Everything since 4.4.0.
 
 - Manager attributes now each change the game. Tactical knowledge lifts the
   whole side (about 3% at 80), attacking coaching the attack and defensive
