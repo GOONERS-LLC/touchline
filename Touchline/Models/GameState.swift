@@ -1145,6 +1145,18 @@ public final class GameState: Codable {
         // two games in a week genuinely tire a squad.
         let daysToNext = max(1, SeasonCalendar.dayOffset(forSlot: season.currentWeek + 1)
                                  - SeasonCalendar.dayOffset(forSlot: season.currentWeek))
+        // No match on the opening weekend: the calendar jumps from the last
+        // friendly straight to the week after, so those days rest here.
+        if season.currentWeek == 1,
+           let today = Self.dayFormatter.date(from: season.currentDate),
+           let opener = Self.dayFormatter.date(from: dateForWeek(1)), today < opener {
+            let gap = Calendar.current.dateComponents([.day], from: today, to: opener).day ?? 0
+            var resting = clubs
+            for c in resting.indices {
+                for p in resting[c].players.indices { resting[c].players[p].rest(days: gap) }
+            }
+            clubs = resting
+        }
         let rested = extras.restDaysTaken
         extras.restDaysTaken = 0
         // Work on a local copy: every write through the observed `clubs`
