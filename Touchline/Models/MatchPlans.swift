@@ -136,7 +136,7 @@ extension GameState {
 
     /// Derbies, knockout ties and matches against a side of similar or
     /// greater standing are big enough for the press to ask.
-    public func isBigMatch(_ fixture: Fixture) -> Bool {
+    public func allowsMindGames(_ fixture: Fixture) -> Bool {
         guard let user = userClub, !Self.isPreseason(fixture.competition),
               let opponent = club(withId: fixture.homeClubId == user.id ? fixture.awayClubId : fixture.homeClubId) else { return false }
         return rivalry(between: user.id, and: opponent.id) != nil || fixture.isCupTie
@@ -144,7 +144,7 @@ extension GameState {
     }
 
     public func temper(ofManagerOf club: Club) -> ManagerTemper {
-        ManagerTemper.allCases[club.manager.hashValueStable % ManagerTemper.allCases.count]
+        ManagerTemper.allCases[(club.manager.hashValueStable & 0x7FFF_FFFF) % ManagerTemper.allCases.count]
     }
 
     public func mindGameResult(for fixture: Fixture) -> MindGameResult? {

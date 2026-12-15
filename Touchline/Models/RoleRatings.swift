@@ -25,7 +25,7 @@ extension PlayerAttributes {
         // Leadership comes with age and experience more than with talent.
         let seasons = Double(min(14, max(0, age - 18)))
         let spine = [Position.GK, .CB, .CDM, .CM].contains(position) ? 4.0 : 0.0
-        leadership = rated(36 + seasons * 2 + (level - 60) * 0.3 + spine + spread(1, 20))
+        leadership = rated(33 + seasons * 1.8 + (level - 60) * 0.3 + spine + spread(1, 18))
 
         guard position != .GK else {
             freeKicks = rated(13 + spread(2, 8))
@@ -131,9 +131,9 @@ extension GameState {
     /// This season's are added unless he arrived after it kicked off, because
     /// his season total then includes games for someone else.
     func seedClubGames() {
-        guard let idx = clubs.firstIndex(where: { $0.isUserClub }) else { return }
+        guard !extras.clubGamesSeeded, let idx = clubs.firstIndex(where: { $0.isUserClub }) else { return }
+        extras.clubGamesSeeded = true
         let clubId = clubs[idx].id
-        guard !clubs[idx].players.contains(where: { $0.clubGames != nil }) else { return }
         let past = Dictionary((history.legends[clubId.uuidString] ?? []).map { ($0.id, $0.appearances) },
                               uniquingKeysWith: max)
         let kickOff = "\(season.year.prefix(4))-08-08"

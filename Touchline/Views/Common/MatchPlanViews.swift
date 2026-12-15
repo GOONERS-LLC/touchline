@@ -186,7 +186,7 @@ struct MindGamesCard: View {
     }
 
     var body: some View {
-        if let opponent, gameState.gameMode == .manageClub, gameState.isBigMatch(fixture) {
+        if let opponent, gameState.gameMode == .manageClub, gameState.allowsMindGames(fixture) {
             VStack(alignment: .leading, spacing: 10) {
                 GFSectionHeader(title: "Mind Games", icon: "quote.bubble.fill")
                 if let result = gameState.mindGameResult(for: fixture) {

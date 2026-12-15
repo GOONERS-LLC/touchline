@@ -238,6 +238,7 @@ extension GameState {
     /// Set when the career begins, at the club just taken over.
     public func beginCareer(challenge: CareerChallenge?, ironman: Bool) {
         extras = CareerExtras()
+        extras.clubGamesSeeded = true
         extras.ironman = ironman
         ensureSquadNumbers()
         guard let challenge, let uid = userClubId else { return }

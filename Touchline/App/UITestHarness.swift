@@ -8,6 +8,7 @@
 //    -uitest-matchday   a fresh manager career, already on match day
 //    -uitest-owner      a fresh owner career, already on match day
 //    -uitest-season     a manager career with half a season simulated
+//    -uitest-soak       two whole seasons, checked and saved, behind the splash
 //
 
 import Foundation
@@ -15,6 +16,76 @@ import Foundation
 enum UITestHarness {
     static var isActive: Bool {
         ProcessInfo.processInfo.arguments.contains { $0.hasPrefix("-uitest-") }
+    }
+
+    /// Two seasons of a manager career, including both summers. Stops the app
+    /// with a message if the world breaks a rule on the way. Nil unless asked
+    /// for; it takes a minute or more, so it runs while the splash is up.
+    static func makeSoakedWorld() -> GameState? {
+        guard ProcessInfo.processInfo.arguments.contains("-uitest-soak") else { return nil }
+        let state = GameState.makeFreshWorld()
+        state.gameMode = .manageClub
+        // A strong side, so the manager keeps his job.
+        guard let club = state.clubs.filter({ $0.leagueTier == .eng1 }).max(by: { $0.reputation < $1.reputation }),
+              state.takeOverExistingClub(clubId: club.id) != nil else { fatalError("SOAK: no club") }
+        state.beginCareer(challenge: nil, ironman: false)
+        for i in 0..<5 { state.setTrainingDay(i, to: TrainingDay.allCases[i % 4]) }
+        var summers = 0
+        for _ in 0..<400 where summers < 2 && state.userClub != nil {
+            if state.isEndOfSeason {
+                state.startNewSeason()
+                summers += 1
+                check(state, "summer \(summers)")
+                continue
+            }
+            state.continueToMatchDay()
+            if let mentor = state.possibleMentors.first, let pupil = state.possiblePupils.first {
+                state.startMentoring(mentor: mentor.id, pupil: pupil.id)
+            }
+            agreePreContract(state)
+            // Every other card is answered; the rest settle themselves.
+            if let card = state.openDecisions.first, Bool.random() { state.answer(card.id, option: Int.random(in: card.options.indices)) }
+            guard state.selectTodaysUserFixture(), let fixture = state.activeMatchFixture else { continue }
+            _ = state.simulateFixture(id: fixture.id)
+            state.finishMatchweekAfterUserMatch()
+            state.closeFinishedMatch()
+            check(state, fixture.date)
+        }
+        guard summers == 2 || state.userClub == nil else { fatalError("SOAK: stuck on \(state.season.currentDate)") }
+        // The save must come back as it went in.
+        do {
+            let loaded = try JSONDecoder().decode(GameState.self, from: JSONEncoder().encode(state))
+            guard loaded.clubs.count == state.clubs.count, loaded.extras.badges == state.extras.badges,
+                  loaded.userClub?.players.map(\.clubGames) == state.userClub?.players.map(\.clubGames) else { fatalError("SOAK: the save changed") }
+            loaded.loadCareer(from: try JSONDecoder().decode(GameState.self, from: JSONEncoder().encode(state)))
+            check(loaded, "after loading")
+        } catch { fatalError("SOAK: save failed, \(error)") }
+        state.currentScreen = state.userClub == nil ? .jobOffers : .dashboard
+        return state
+    }
+
+    private static func agreePreContract(_ state: GameState) {
+        guard state.currentMonth == 3, state.extras.preContracts.isEmpty else { return }
+        for club in state.clubs where !club.isUserClub && club.leagueTier.country == .england {
+            for player in club.players where state.canPreContract(player, at: club) {
+                let reply = state.offerPreContract(playerId: player.id, wage: state.preContractDemand(for: player, at: club), years: 3)
+                if reply.kind == .completed { return }
+            }
+        }
+    }
+
+    private static func check(_ state: GameState, _ when: String) {
+        guard let club = state.userClub else { return }
+        if club.players.count < 11 { fatalError("SOAK \(when): \(club.players.count) players") }
+        for id in [club.tactics.penaltyTaker, club.tactics.freeKickTaker, club.tactics.cornerTaker] {
+            if let id, club.player(withId: id)?.primaryPosition == .GK { fatalError("SOAK \(when): a goalkeeper takes set pieces") }
+        }
+        let numbers = club.players.compactMap(\.squadNumber)
+        if Set(numbers).count != numbers.count { print("SOAK \(when): shared shirt numbers") }
+        if club.players.contains(where: { ($0.clubGames?.values.max() ?? 0) > 200 }) { fatalError("SOAK \(when): too many club games") }
+        if state.clubs.contains(where: { c in c.players.contains { $0.overall > 99 || $0.overall < 1 } }) {
+            fatalError("SOAK \(when): a rating out of range")
+        }
     }
 
     /// Builds the requested start state, or nil for a normal launch.

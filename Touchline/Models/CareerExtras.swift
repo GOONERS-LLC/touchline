@@ -104,6 +104,8 @@ public struct CareerExtras: Codable {
     /// Autosave only, and a match once started counts.
     public var ironman: Bool = false
     public var matchUnderway: UUID? = nil
+    /// Games played before the app counted them per club have been added once.
+    public var clubGamesSeeded: Bool = false
 
     public init() {}
 
@@ -138,6 +140,7 @@ public struct CareerExtras: Codable {
         case challenge
         case ironman
         case matchUnderway
+        case clubGamesSeeded
     }
 
     public init(from decoder: Decoder) throws {
@@ -180,5 +183,6 @@ public struct CareerExtras: Codable {
         challenge = read(ChallengeState.self, .challenge)
         ironman = read(Bool.self, .ironman) ?? false
         matchUnderway = read(UUID.self, .matchUnderway)
+        clubGamesSeeded = read(Bool.self, .clubGamesSeeded) ?? false
     }
 }

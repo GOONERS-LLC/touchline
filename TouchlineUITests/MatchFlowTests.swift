@@ -88,6 +88,15 @@ final class MatchFlowTests: XCTestCase {
         walkFullTime(app)
     }
 
+    /// Two full seasons with both summers, then a match. The app stops itself
+    /// with a SOAK message if a rule is broken.
+    func testTwoSeasons() {
+        let app = launch("-uitest-soak")
+        let ready = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play vs' OR label BEGINSWITH 'Continue'")).firstMatch
+        XCTAssertTrue(ready.waitForExistence(timeout: 1500), "The career never reached the home screen")
+        XCTAssertEqual(app.state, .runningForeground, "The app stopped during the two seasons")
+    }
+
     func testHalfSeasonCareerStillPlays() {
         let app = launch("-uitest-season")
         tap(button(app, beginsWith: "Play vs"), "Play vs after nineteen rounds", timeout: 90)
