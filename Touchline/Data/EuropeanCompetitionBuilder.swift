@@ -170,7 +170,11 @@ public enum EuropeanCompetitionBuilder {
 
             // Fixed club plays the first rotating club.
             let firstOpponent = rotation[0]
-            let fixedHome = round % 2 == 0
+            // Everyone else moves one place a round, so home and away follow the
+            // place and alternate by themselves. (Adding the round as well
+            // cancelled that out: a club played all eight at home.) The first
+            // club hosts in odd rounds, which leaves every club four and four.
+            let fixedHome = round % 2 == 1
             roundFixtures.append(EuropeanFixture(
                 homeClubId: fixedHome ? fixed : firstOpponent,
                 awayClubId: fixedHome ? firstOpponent : fixed,
@@ -183,7 +187,7 @@ public enum EuropeanCompetitionBuilder {
             for i in 1..<half {
                 let a = rotation[i]
                 let b = rotation[rotation.count - i]
-                let aHome = (round + i) % 2 == 0
+                let aHome = i % 2 == 0
                 roundFixtures.append(EuropeanFixture(
                     homeClubId: aHome ? a : b,
                     awayClubId: aHome ? b : a,

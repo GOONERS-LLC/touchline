@@ -339,13 +339,13 @@ public struct Player: Codable, Identifiable, Hashable {
     /// staff), tired legs recover about five points a day, and a player
     /// who is not playing slowly loses his edge. Two games a week wear a
     /// player down; one a week he recovers fully.
-    public mutating func advanceDays(_ days: Int, injuryRecoveryRate: Double) {
+    /// `rested` is how many of those days have already restored his fitness.
+    public mutating func advanceDays(_ days: Int, injuryRecoveryRate: Double, rested: Int = 0) {
         guard days > 0 else { return }
         if injury != nil {
             InjuryEngine.recover(&self, days: days, rate: injuryRecoveryRate)
         } else {
-            let perDay = 3.5 + Double(attributes.stamina) * 0.025
-            matchFitness = min(100.0, matchFitness + perDay * Double(days))
+            rest(days: days - rested)
         }
         passDaysForCircumstances(days)
         // Out of the side he loses his edge: about 5 points a week, down to
@@ -353,6 +353,13 @@ public struct Player: Codable, Identifiable, Hashable {
         sharpness = max(25.0, sharpness - 0.7 * Double(days))
     }
     
+    /// Fitness regained over days without a match. Injured players get none.
+    public mutating func rest(days: Int) {
+        guard days > 0, injury == nil else { return }
+        let perDay = 3.5 + Double(attributes.stamina) * 0.025
+        matchFitness = min(100.0, matchFitness + perDay * Double(days))
+    }
+
     public mutating func recoverFitness(amount: Double) {
         matchFitness = min(100.0, matchFitness + amount)
     }

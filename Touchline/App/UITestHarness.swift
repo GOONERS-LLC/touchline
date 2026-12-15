@@ -35,6 +35,7 @@ enum UITestHarness {
             if state.isEndOfSeason {
                 state.startNewSeason()
                 summers += 1
+                checkCalendar(state)
                 NSLog("SOAK summer %d, squad %d, club %@", summers, state.userClub?.players.count ?? 0, state.userClub?.name ?? "none")
                 check(state, "summer \(summers)")
                 continue
@@ -86,6 +87,27 @@ enum UITestHarness {
             for player in club.players where state.canPreContract(player, at: club) {
                 let reply = state.offerPreContract(playerId: player.id, wage: state.preContractDemand(for: player, at: club), years: 3)
                 if reply.kind == .completed { return }
+            }
+        }
+    }
+
+    /// A new season opens on a Saturday, and Europe shares out home games.
+    private static func checkCalendar(_ state: GameState) {
+        let year = state.season.year.prefix(4)
+        let opening = SeasonCalendar.openingDay(year: Int(year) ?? 0)
+        guard let day = GameState.dayFormatter.date(from: opening), Calendar.current.component(.weekday, from: day) == 7,
+              state.season.fixtures.contains(where: { $0.date == TournamentDates.add(opening, days: 7) }) else {
+            stop("SOAK the season does not open on a Saturday: \(opening)")
+        }
+        for competition in state.europeanCompetitions {
+            var home: [UUID: Int] = [:], games: [UUID: Int] = [:]
+            for tie in competition.fixtures where tie.stage == "League Phase" {
+                home[tie.homeClubId, default: 0] += 1
+                games[tie.homeClubId, default: 0] += 1
+                games[tie.awayClubId, default: 0] += 1
+            }
+            for (club, played) in games where abs(2 * home[club, default: 0] - played) > 1 {
+                stop("SOAK \(competition.competition.displayName): \(home[club, default: 0]) home games of \(played)")
             }
         }
     }

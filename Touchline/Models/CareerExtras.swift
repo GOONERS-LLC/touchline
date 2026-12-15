@@ -106,6 +106,9 @@ public struct CareerExtras: Codable {
     public var matchUnderway: UUID? = nil
     /// Games played before the app counted them per club have been added once.
     public var clubGamesSeeded: Bool = false
+    /// Days of rest already given in the current week, between a weekend match
+    /// and a midweek European tie. The week's own recovery leaves them out.
+    public var restDaysTaken: Int = 0
 
     public init() {}
 
@@ -140,7 +143,7 @@ public struct CareerExtras: Codable {
         case challenge
         case ironman
         case matchUnderway
-        case clubGamesSeeded
+        case clubGamesSeeded, restDaysTaken
     }
 
     public init(from decoder: Decoder) throws {
@@ -184,5 +187,6 @@ public struct CareerExtras: Codable {
         ironman = read(Bool.self, .ironman) ?? false
         matchUnderway = read(UUID.self, .matchUnderway)
         clubGamesSeeded = read(Bool.self, .clubGamesSeeded) ?? false
+        restDaysTaken = read(Int.self, .restDaysTaken) ?? 0
     }
 }

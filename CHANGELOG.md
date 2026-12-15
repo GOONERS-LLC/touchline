@@ -58,6 +58,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Goal commentary names the keeper who is on the pitch, and no longer says
   twice what he did.
 - The Continue button at full time has a solid background.
+- Players now rest between a weekend match and a midweek European tie, and
+  between pre-season matches. They used to get nothing, so squads played
+  in Europe at about 30% fitness and could start the league just as tired.
+- European league phases share out home games: four home and four away. A
+  club could get all eight at home. It applies from the next draw.
+- Every season opens on a Saturday. Seasons after the first could be played
+  on Mondays.
+- European ties no longer fall the day before a national or league cup night.
 - About 25 more woodwork descriptions, with set-piece headers for defenders.
 
 - Clubs go by the names fans use: Bournemouth, Köln, Freiburg, Toronto

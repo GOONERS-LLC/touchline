@@ -45,6 +45,11 @@ final class MatchFlowTests: XCTestCase {
         tap(cont, "Continue to Player of the Match")
         XCTAssertTrue(app.navigationBars["Player of the Match"].waitForExistence(timeout: 10), "No Player of the Match screen")
         tap(app.buttons["Continue"], "Continue to the results")
+        // Derbies, cup ties and European nights hold a press conference first.
+        if app.navigationBars["Press Conference"].waitForExistence(timeout: 3) {
+            sleep(1)
+            tap(app.buttons["Continue"], "Continue past the press conference")
+        }
         XCTAssertTrue(app.navigationBars["Results"].waitForExistence(timeout: 10), "No results screen")
         tap(app.buttons["Continue"], "Continue home")
         XCTAssertFalse(app.navigationBars["Results"].waitForExistence(timeout: 3), "Still on the results screen")

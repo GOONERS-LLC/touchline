@@ -18,6 +18,18 @@
 import Foundation
 
 public enum SeasonCalendar {
+    /// The opening day: the first Saturday from 8 August. (Every season after
+    /// the first began on the 9th whatever the weekday, so whole seasons were
+    /// played on Mondays.)
+    public static func openingDay(year: Int) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
+        guard let eighth = calendar.date(from: DateComponents(year: year, month: 8, day: 8)) else { return "\(year)-08-08" }
+        // Saturday is weekday 7.
+        let wait = (7 - calendar.component(.weekday, from: eighth)) % 7
+        return String(format: "%d-08-%02d", year, 8 + wait)
+    }
+
     /// Wednesdays follow these Saturdays (0 = the opening Saturday).
     private static let midweekAfterSaturday = Array(1...38)
     private static let saturdays = 60

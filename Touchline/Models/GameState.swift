@@ -885,6 +885,7 @@ public final class GameState: Codable {
         while date < targetDate {
             date = Calendar.current.date(byAdding: .day, value: 1, to: date) ?? targetDate
             season.currentDate = formatter.string(from: date)
+            restForADay()
             simulateDueWeeks(excludingUserMatch: true)
         }
         
@@ -945,9 +946,25 @@ public final class GameState: Codable {
             return advanceCalendar() ? .matchDay : .seasonOver
         }
         season.currentDate = formatter.string(from: tomorrow)
+        restForADay()
         simulateDueWeeks(excludingUserMatch: true)
         settlePendingPreseasonCups()
         return .advanced(season.currentDate)
+    }
+
+    /// Fitness for days no week has paid for yet. A week restores it when it
+    /// ends, so a Tuesday in Europe was played on Saturday's legs, and a
+    /// pre-season of four friendlies ended with nobody fit for the opener.
+    private func restForADay() {
+        let beforeOpener = season.currentWeek <= 1 && season.currentDate <= dateForWeek(1)
+        guard beforeOpener || season.currentDate > dateForWeek(season.currentWeek) else { return }
+        var world = clubs
+        for c in world.indices {
+            for p in world[c].players.indices { world[c].players[p].rest(days: 1) }
+        }
+        clubs = world
+        // Days inside a week come off what the end of that week restores.
+        if !beforeOpener { extras.restDaysTaken += 1 }
     }
 
     /// Simulates every unplayed fixture in matchweeks whose date has already passed,
@@ -1128,6 +1145,8 @@ public final class GameState: Codable {
         // two games in a week genuinely tire a squad.
         let daysToNext = max(1, SeasonCalendar.dayOffset(forSlot: season.currentWeek + 1)
                                  - SeasonCalendar.dayOffset(forSlot: season.currentWeek))
+        let rested = extras.restDaysTaken
+        extras.restDaysTaken = 0
         // Work on a local copy: every write through the observed `clubs`
         // property paid for change tracking, once per player per week.
         var world = clubs
@@ -1137,7 +1156,7 @@ public final class GameState: Codable {
             let rate = InjuryEngine.recoveryRate(medicalLevel: medical, physioQuality: physio)
             for playerIdx in world[clubIdx].players.indices {
                 let wasInjured = world[clubIdx].players[playerIdx].injury
-                world[clubIdx].players[playerIdx].advanceDays(daysToNext, injuryRecoveryRate: rate)
+                world[clubIdx].players[playerIdx].advanceDays(daysToNext, injuryRecoveryRate: rate, rested: rested)
                 if world[clubIdx].isUserClub, let old = wasInjured, world[clubIdx].players[playerIdx].injury == nil,
                    old.totalDays >= 14 {
                     let player = world[clubIdx].players[playerIdx]
@@ -1287,10 +1306,12 @@ public final class GameState: Codable {
     /// count Wednesdays too, so the final was played around Christmas.)
     ///   league phase  mid-Sep, end Sep, mid-Oct, early Nov, late Nov,
     ///                 early Dec, mid-Jan, late Jan
-    ///   play-off      mid and late Feb
-    ///   last 16       March;  quarter-finals  late Mar / early Apr
-    ///   semi-finals   mid and late April;  final  early May, the last week
-    static let europeanSaturdays = [6, 8, 11, 13, 16, 18, 23, 25, 28, 29, 31, 32, 34, 35, 36, 37, 39]
+    ///   play-off      February;  last 16  March
+    ///   quarter-finals  late March and April;  semi-finals  April
+    ///   final         the last week
+    /// None comes the day before a national or league cup night (the league
+    /// cup final used to be played the day after a European tie).
+    static let europeanSaturdays = [6, 8, 11, 13, 16, 18, 23, 25, 28, 30, 31, 33, 34, 35, 37, 38, 39]
     static let europeanDomesticWeeks = europeanSaturdays.map { SeasonCalendar.saturday($0) + 1 }
 
     /// Whether the end of the given domestic week plays a European round.
@@ -2715,7 +2736,7 @@ public final class GameState: Codable {
             internationalTournaments.append(state)
         }
 
-        let seasonStart = String(format: "%d-08-08", startYear)
+        let seasonStart = dateForWeek(1)
         let windowDates = SeasonCalendar.internationalWindowOffsets()
             .flatMap { $0.offsets }
             .map { TournamentDates.add(seasonStart, days: $0) }
@@ -5325,7 +5346,7 @@ public final class GameState: Codable {
         superCupSeeds = capturedSuperCupSeeds()
 
         // Derive fixture start date and preseason date dynamically from the new season year.
-        let seasonStartDate = String(format: "%d-08-09", startYearInt)
+        let seasonStartDate = SeasonCalendar.openingDay(year: startYearInt)
         let preseasonDate = String(format: "%d-08-01", startYearInt)
         
         // Regenerate fixtures for all leagues
