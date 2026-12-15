@@ -1034,7 +1034,8 @@ public final class GameState: Codable {
             }
             for (i, job) in jobs.enumerated() {
                 guard let output = outputs[i],
-                      let fi = season.fixtures.firstIndex(where: { $0.id == job.fixtureId }) else { continue }
+                      let fi = fixtureIndex[job.fixtureId].flatMap({ $0 < season.fixtures.count && season.fixtures[$0].id == job.fixtureId ? $0 : nil })
+                        ?? season.fixtures.firstIndex(where: { $0.id == job.fixtureId }) else { continue }
                 var fixture = season.fixtures[fi]
                 guard !fixture.isPlayed else { continue }
                 finishPlayedMatch(fixture: &fixture, homeIdx: job.homeIdx, awayIdx: job.awayIdx,
@@ -1360,8 +1361,14 @@ public final class GameState: Codable {
                     playedByUser["\(tie.homeClubId)|\(tie.awayClubId)"] = result
                 }
             }
+            // Everyone else's matches are played side by side, like the leagues'.
+            let others = competition.fixtures.filter {
+                $0.matchweek == week && !$0.isPlayed && playedByUser["\($0.homeClubId)|\($0.awayClubId)"] == nil
+                    && $0.homeClubId != userClubId && $0.awayClubId != userClubId
+            }
+            let scores = playEuropeanMatches(others, competition: name, week: week)
             competition.advanceMatchweek(week: week) { home, away in
-                if let score = playedByUser["\(home)|\(away)"] { return score }
+                if let score = playedByUser["\(home)|\(away)"] ?? scores["\(home)|\(away)"] { return score }
                 return self.playEuropeanMatch(home: home, away: away, competition: name, week: week)
             }
 
@@ -1458,8 +1465,60 @@ public final class GameState: Codable {
     /// fitness, can cause injuries and counts towards player stats. UEFA
     /// discipline is separate: European cards do not change domestic bans.
     private func playEuropeanMatch(home: UUID, away: UUID, competition: String, week: Int) -> MatchResult? {
-        guard let hIdx = clubs.firstIndex(where: { $0.id == home }),
-              let aIdx = clubs.firstIndex(where: { $0.id == away }) else { return nil }
+        guard let match = prepareEuropeanMatch(home: home, away: away, competition: competition, week: week) else { return nil }
+        var homeClub = match.home
+        var awayClub = match.away
+        let result = MatchEngine.simulateFullMatch(home: &homeClub, away: &awayClub, config: match.config)
+        finishEuropeanMatch(match, home: homeClub, away: awayClub, result: result)
+        return result
+    }
+
+    private struct EuropeanMatchday {
+        var home: Club
+        var away: Club
+        let config: MatchEngine.SimulationConfig
+        /// Bans and bookings before the match: cup cards do not count at home.
+        let discipline: [UUID: (Int, Int)]
+        /// The user's own tactics, put back after an automatic selection.
+        let homeUsual: Tactics?
+        let awayUsual: Tactics?
+    }
+
+    /// Plays the week's other ties at once. No club plays twice in a week, so
+    /// each match works on its own copies of two clubs.
+    private func playEuropeanMatches(_ ties: [EuropeanFixture], competition: String, week: Int) -> [String: MatchResult] {
+        let matches = ties.compactMap {
+            prepareEuropeanMatch(home: $0.homeClubId, away: $0.awayClubId, competition: competition, week: week)
+        }
+        guard !matches.isEmpty else { return [:] }
+        var outputs = [(home: Club, away: Club, result: MatchResult)?](repeating: nil, count: matches.count)
+        CommentaryLines.forceQuiet = true
+        outputs.withUnsafeMutableBufferPointer { buffer in
+            let out = buffer
+            DispatchQueue.concurrentPerform(iterations: matches.count) { i in
+                var home = matches[i].home
+                var away = matches[i].away
+                let result = MatchEngine.simulateFullMatch(home: &home, away: &away, config: matches[i].config)
+                out[i] = (home: home, away: away, result: result)
+            }
+        }
+        CommentaryLines.forceQuiet = false
+        var scores: [String: MatchResult] = [:]
+        for (match, output) in zip(matches, outputs) {
+            guard let output else { continue }
+            finishEuropeanMatch(match, home: output.home, away: output.away, result: output.result)
+            scores["\(match.home.id)|\(match.away.id)"] = output.result
+        }
+        return scores
+    }
+
+    private func clubPosition(_ id: UUID) -> Int? {
+        if let i = clubIndexCache[id], i < clubs.count, clubs[i].id == id { return i }
+        return clubs.firstIndex { $0.id == id }
+    }
+
+    private func prepareEuropeanMatch(home: UUID, away: UUID, competition: String, week: Int) -> EuropeanMatchday? {
+        guard let hIdx = clubPosition(home), let aIdx = clubPosition(away) else { return nil }
         var homeClub = clubs[hIdx]
         var awayClub = clubs[aIdx]
         let userManagesHome = homeClub.isUserClub && gameMode == .manageClub
@@ -1509,24 +1568,29 @@ public final class GameState: Codable {
             if userManagesHome { homeClub.rotateTiredStarters() }
             if userManagesAway { awayClub.rotateTiredStarters() }
         }
-        let result = MatchEngine.simulateFullMatch(home: &homeClub, away: &awayClub, config: config)
-        if matchSettings.autoSelectMatchdayLineup {
-            if userManagesHome { homeClub.tactics = homeUsual }
-            if userManagesAway { awayClub.tactics = awayUsual }
-        }
+        let automatic = matchSettings.autoSelectMatchdayLineup
+        return EuropeanMatchday(home: homeClub, away: awayClub, config: config, discipline: discipline,
+                                homeUsual: automatic && userManagesHome ? homeUsual : nil,
+                                awayUsual: automatic && userManagesAway ? awayUsual : nil)
+    }
+
+    private func finishEuropeanMatch(_ match: EuropeanMatchday, home: Club, away: Club, result: MatchResult) {
+        var homeClub = home
+        var awayClub = away
+        if let usual = match.homeUsual { homeClub.tactics = usual }
+        if let usual = match.awayUsual { awayClub.tactics = usual }
         for club in [homeClub, awayClub] {
             var updated = club
             for p in updated.players.indices {
-                if let saved = discipline[updated.players[p].id] {
+                if let saved = match.discipline[updated.players[p].id] {
                     updated.players[p].suspendedMatches = saved.0
                     updated.players[p].yellowCards = saved.1
                 }
             }
             // European results are not part of the domestic form record.
             updated.seasonResults.removeAll { $0.id == result.id }
-            if let i = clubs.firstIndex(where: { $0.id == updated.id }) { clubs[i] = updated }
+            if let i = clubPosition(updated.id) { clubs[i] = updated }
         }
-        return result
     }
 
     /// The unplayed European tie between these clubs in this matchweek.
@@ -1625,7 +1689,7 @@ public final class GameState: Codable {
     }
 
     private func payEuropeanMoney(_ clubId: UUID, _ amount: Int) {
-        guard amount > 0, let idx = clubs.firstIndex(where: { $0.id == clubId }) else { return }
+        guard amount > 0, let idx = clubPosition(clubId) else { return }
         clubs[idx].finances.balance += amount
         clubs[idx].finances.transferBudget += amount / 2
         if clubs[idx].isUserClub { seasonLedger?.prizeMoney += amount }
@@ -6516,7 +6580,7 @@ public final class GameState: Codable {
     
     /// Returns a club's display name, falling back to a placeholder when unknown.
     public func clubName(for id: UUID) -> String {
-        return clubs.first { $0.id == id }?.name ?? "Unknown Club"
+        return club(withId: id)?.name ?? "Unknown Club"
     }
 
     private func standingRankSuffix(_ rank: Int) -> String {

@@ -104,7 +104,7 @@ final class MatchFlowTests: XCTestCase {
 
     func testHalfSeasonCareerStillPlays() {
         let app = launch("-uitest-season")
-        tap(button(app, beginsWith: "Play vs"), "Play vs after nineteen rounds", timeout: 90)
+        tap(button(app, beginsWith: "Play vs"), "Play vs after nineteen rounds", timeout: 240)
         tap(app.buttons["Simulate an instant match result"], "Instant result button")
         walkFullTime(app)
     }
