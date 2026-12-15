@@ -328,7 +328,7 @@ public struct LiveMatchView: View {
         }
         .sheet(isPresented: $editingTactics) {
             NavigationStack {
-                TacticsView()
+                TacticsView(inMatch: true)
                     .stadiumBackground()
                     .navigationTitle("Tactics")
                     .navigationBarTitleDisplayMode(.inline)

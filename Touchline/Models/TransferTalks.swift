@@ -120,7 +120,8 @@ extension GameState {
     /// little ground the longer talks go on, but loses patience with lowballs.
     @discardableResult
     public func negotiateTransferFee(playerId: UUID, fee: Int, installments: Int = 1,
-                                     sellOnPercent: Int = 0, addOn: Int = 0) -> NegotiationReply {
+                                     sellOnPercent: Int = 0, addOn: Int = 0,
+                                     swapPlayerId: UUID? = nil) -> NegotiationReply {
         guard let uid = userClubId, let buyerIdx = clubs.firstIndex(where: { $0.id == uid }) else {
             return NegotiationReply(.walkedAway, "You do not control a club.")
         }
@@ -143,6 +144,16 @@ extension GameState {
         }
         if let refusal = refusalToJoin(player: player, buyer: clubs[buyerIdx], seller: seller) {
             return NegotiationReply(.walkedAway, refusal)
+        }
+
+        if let signingBan { return NegotiationReply(.walkedAway, signingBan) }
+        if let swapPlayerId, let problem = swapProblem(swapPlayerId, seller: seller) {
+            return NegotiationReply(.rejected, problem)
+        }
+        /// What a player going the other way is worth to them.
+        func worth(_ id: UUID?) -> Double {
+            guard let id, let swap = clubs[buyerIdx].player(withId: id) else { return 0 }
+            return Double(swapWorth(of: swap, to: seller))
         }
 
         let parts = max(1, min(4, installments))
@@ -180,15 +191,18 @@ extension GameState {
         let previousParts = offer.installments
         let previousSellOn = offer.sellOnPercent
         let previousAddOn = offer.addOnAmount
+        let previousSwap = offer.swapPlayerId
         offer.fee = fee
         offer.installments = parts
         offer.sellOnPercent = sellOn
         offer.addOnAmount = addOn
+        offer.swapPlayerId = swapPlayerId
         offer.negotiationRound += 1
         offer.weeksUntilResponse = 3
 
         let asking = Double(max(1, offer.askingPrice))
-        let value = bidValue(fee: fee, installments: parts, sellOnPercent: sellOn, addOn: addOn, player: player)
+        let swapValue = worth(swapPlayerId)
+        let value = bidValue(fee: fee, installments: parts, sellOnPercent: sellOn, addOn: addOn, player: player) + swapValue
         // The club will take as little as about 75% of its price in the end
         // (less still for a player in the last year of his deal), starts a
         // little below it and gives real ground every round (6% a round), so
@@ -197,11 +211,24 @@ extension GameState {
         if (player.contract?.yearsRemaining ?? 2) <= 1 { floorShare -= 0.12 }
         let floorValue = asking * max(0.55, floorShare)
         let target = max(floorValue, asking * (0.96 - 0.06 * Double(max(0, offer.negotiationRound - 1))))
-        let structure = Self.dealStructureText(fee: fee, installments: parts, sellOnPercent: sellOn, addOn: addOn)
+        let swapName = swapPlayerId.flatMap { clubs[buyerIdx].player(withId: $0)?.fullName }
+        let plusSwap = swapName.map { " plus \($0)" } ?? ""
+        let structure = Self.dealStructureText(fee: fee, installments: parts, sellOnPercent: sellOn, addOn: addOn) + plusSwap
 
-        // A fee they named stands: offering it is always accepted.
-        let meetsTheirCounter = offer.counterFee.map { fee >= $0 } ?? false
-        if value >= target || meetsTheirCounter {
+        // A fee they named stands, on the same terms or better ones. (It used
+        // to stand even after the sell-on or the add-on it was based on had
+        // been taken out again.)
+        let sameTerms = parts <= previousParts && sellOn >= previousSellOn && addOn >= previousAddOn && swapPlayerId == previousSwap
+        let meetsTheirCounter = sameTerms && (offer.counterFee.map { fee >= $0 } ?? false)
+        let hadRival = extras.rivalBids.contains { $0.playerId == playerId }
+        // Another club may have stepped in.
+        if let reply = rivalBidReply(offer: &offer, player: player, seller: seller, value: value,
+                                     agreed: value >= target || meetsTheirCounter) {
+            pendingTransferOffers[idx] = offer
+            return reply
+        }
+        // Getting past that check with a rival in the way means he was outbid.
+        if value >= target || meetsTheirCounter || hadRival {
             offer.status = .personalTerms
             offer.counterFee = nil
             offer.demandedWage = nil
@@ -232,10 +259,10 @@ extension GameState {
         // left the counter fee where it was.)
         let perPound = bidValue(fee: 1_000_000, installments: parts, sellOnPercent: sellOn, addOn: 0, player: player) / 1_000_000
         let lastValue = offer.counterFee.map {
-            bidValue(fee: $0, installments: previousParts, sellOnPercent: previousSellOn, addOn: previousAddOn, player: player)
+            bidValue(fee: $0, installments: previousParts, sellOnPercent: previousSellOn, addOn: previousAddOn, player: player) + worth(previousSwap)
         } ?? asking
         let movedValue = max(target, lastValue - (lastValue - value) * (insulting ? 0.15 : 0.5))
-        let needed = (movedValue - Double(addOn) * 0.5) / max(0.5, perPound)
+        let needed = max(0, movedValue - swapValue - Double(addOn) * 0.5) / max(0.5, perPound)
         var counter = max(fee + 1, Self.roundedFee(Int(needed.rounded(.up))))
         // A counter only ever comes down: never above their last figure or
         // their asking price.
@@ -244,7 +271,7 @@ extension GameState {
         offer.counterFee = counter
         offer.status = .counterOffer
         pendingTransferOffers[idx] = offer
-        let counterStructure = Self.dealStructureText(fee: counter, installments: parts, sellOnPercent: sellOn, addOn: addOn)
+        let counterStructure = Self.dealStructureText(fee: counter, installments: parts, sellOnPercent: sellOn, addOn: addOn) + plusSwap
         if insulting {
             return NegotiationReply(.rejected, "\(seller.name) find that offer insulting. They would want \(counterStructure).", counter: counter)
         }
@@ -326,10 +353,11 @@ extension GameState {
     /// what he gets, spread over the contract.
     @discardableResult
     public func negotiatePersonalTerms(playerId: UUID, wage: Int, years: Int, signingBonus: Int = 0,
-                                       bonuses: [ContractBonus] = []) -> NegotiationReply {
+                                       bonuses: [ContractBonus] = [], relegationCut: Bool = false) -> NegotiationReply {
         guard let uid = userClubId, let buyerIdx = clubs.firstIndex(where: { $0.id == uid }) else {
             return NegotiationReply(.walkedAway, "You do not control a club.")
         }
+        if let signingBan { return NegotiationReply(.walkedAway, signingBan) }
         guard let lookup = player(withId: playerId) else {
             return NegotiationReply(.walkedAway, "That player is no longer available.")
         }
@@ -390,6 +418,7 @@ extension GameState {
         offer.weeksUntilResponse = 3
 
         let floor = Double(demand) * termsFlexibility(player: player, buyer: clubs[buyerIdx], seller: seller, years: years)
+            * (relegationCut ? Contract.relegationClausePrice : 1)
         // A signing-on bonus and performance bonuses both count towards what
         // he gets, and both lower the wage he asks for in a counter.
         let extras = Double(bonus) / Double(52 * years) * 0.85
@@ -399,6 +428,13 @@ extension GameState {
         // A wage he named stands: offering it is always accepted.
         let meetsHisCounter = offer.demandedWage.map { wage >= $0 } ?? false
         if effective >= floor || meetsHisCounter {
+            // The player going the other way must still be yours to send.
+            if let swap = offer.swapPlayerId, let seller, let problem = swapProblem(swap, seller: seller) {
+                offer.status = .withdrawn
+                offer.weeksUntilResponse = 0
+                pendingTransferOffers[i] = offer
+                return NegotiationReply(.walkedAway, "The deal has fallen through. " + problem)
+            }
             guard completeSigning(player: player, buyerIdx: buyerIdx, sellerIdx: sellerIdx, fee: offer.fee, wage: wage,
                                   years: years, installments: offer.installments, sellOnPercent: offer.sellOnPercent,
                                   addOn: offer.addOnAmount, signingBonus: bonus) else {
@@ -408,13 +444,18 @@ extension GameState {
             if !offered.isEmpty, let p = clubs[buyerIdx].players.firstIndex(where: { $0.id == playerId }) {
                 clubs[buyerIdx].players[p].contract?.bonuses = offered
             }
+            if relegationCut, let p = clubs[buyerIdx].players.firstIndex(where: { $0.id == playerId }) {
+                clubs[buyerIdx].players[p].contract?.relegationCut = true
+            }
+            let swapName = offer.swapPlayerId.flatMap { clubs[buyerIdx].player(withId: $0)?.fullName }
+            if let swap = offer.swapPlayerId, let sellerIdx { completeSwap(swap, to: sellerIdx, from: buyerIdx) }
             offer.status = .completed
             offer.demandedWage = nil
             offer.weeksUntilResponse = 0
             pendingTransferOffers[i] = offer
             clubs[buyerIdx].ensureTacticalIntegrity()
             let fromText = seller.map { " from \($0.name)" } ?? " on a free transfer"
-            let feeText = seller == nil ? "" : " The fee: " + Self.dealStructureText(fee: offer.fee, installments: offer.installments, sellOnPercent: offer.sellOnPercent, addOn: offer.addOnAmount) + "."
+            let feeText = seller == nil ? "" : " The fee: " + Self.dealStructureText(fee: offer.fee, installments: offer.installments, sellOnPercent: offer.sellOnPercent, addOn: offer.addOnAmount) + (swapName.map { " plus \($0)" } ?? "") + "."
             var bonusText = bonus > 0 ? " plus a \(Player.formatCurrency(bonus)) signing-on bonus" : ""
             if !offered.isEmpty {
                 bonusText += ", with " + offered.map { "\(Player.formatCurrency($0.amount)) \($0.kind.perWhat)" }.joined(separator: ", ")

@@ -93,6 +93,12 @@ extension GameState {
                 out.append(PlayerThought(text: "He wants to play more often.", tone: .bad))
             }
         }
+        if let settling = player.settlingIn {
+            out.append(PlayerThought(text: "He is still settling into a new country. About \(settling.weeksLeft) week\(settling.weeksLeft == 1 ? "" : "s") until he is at his best.", tone: .neutral))
+        }
+        if player.rushedReturn != nil {
+            out.append(PlayerThought(text: "He came back from injury early and is not right yet.", tone: .bad))
+        }
         if let years = player.contract?.yearsRemaining, years <= 1, !player.isOnLoan {
             out.append(PlayerThought(text: "His contract is running down and he wants to know his future.", tone: .bad))
         }

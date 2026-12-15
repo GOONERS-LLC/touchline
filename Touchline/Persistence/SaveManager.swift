@@ -249,7 +249,10 @@ public final class SaveManager {
     /// snapshotted (cheap, copy-on-write) on the caller's thread and encoded
     /// and written in the background. Use `autoSaveNow` when the write must
     /// finish before returning, e.g. when the app is being backgrounded.
-    public func autoSave(gameState: GameState) throws {
+    ///
+    /// `urgent` skips the wait between snapshots (an Ironman kick-off must be
+    /// on disk before the app can be closed).
+    public func autoSave(gameState: GameState, urgent: Bool = false) throws {
         guard gameState.hasStartedCareer, !gameState.savesDisabled else { return }
         // At most one snapshot every 20 seconds. A snapshot shares the world's
         // storage with the live game while it is written, so the next change
@@ -259,7 +262,7 @@ public final class SaveManager {
         // the app goes to the background, through autoSaveNow).
         let now = Date()
         let since = now.timeIntervalSince(lastSnapshotTime)
-        if since < Self.snapshotSpacing {
+        if since < Self.snapshotSpacing && !urgent {
             deferredState = gameState
             if !deferredScheduled {
                 deferredScheduled = true

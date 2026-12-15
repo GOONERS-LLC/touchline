@@ -66,6 +66,11 @@ public struct MatchEngine {
         public var homeDefenceCoaching = 1.0
         public var awayAttackCoaching = 1.0
         public var awayDefenceCoaching = 1.0
+        /// The user's man-marking order for this match, if any.
+        public var marking: MarkingOrder? = nil
+        /// Nobody is on the touchline (an instant result, or a live match
+        /// skipped to the end), so the engine makes the user's forced changes.
+        public var unattended = false
 
         public init(
             neutralVenue: Bool = false,
@@ -196,6 +201,10 @@ public struct MatchEngine {
         /// so worked out once rather than every minute.
         let condition: Double
 
+        /// Man-marking: below 1 for a man being followed, and a little below
+        /// 1 for the marker, who gives up his own game. Set every minute.
+        var markingFactor = 1.0
+
         init(player: Player, slot: Position) {
             self.player = player
             self.slot = slot
@@ -211,6 +220,8 @@ public struct MatchEngine {
             let fitness = min(100.0, max(0.0, player.matchFitness))
             c *= 0.90 + fitness / 100.0 * 0.10
             c *= 0.85 + min(100.0, max(0.0, player.sharpness)) / 100.0 * 0.15
+            // An injury still healing, or a country still strange to him.
+            c *= player.circumstanceFactor
             self.condition = c
             // Tired legs carry over: 70% fitness starts the match at 21%
             // fatigue, which costs about 6% of his level and grows as he runs.
@@ -240,6 +251,7 @@ public struct MatchEngine {
             skill *= 1.0 - (currentFatigue / 100.0) * 0.30
             if carryingKnock { skill *= 0.90 }
             if mustComeOff { skill *= 0.55 }
+            skill *= markingFactor
             return skill
         }
     }
@@ -506,6 +518,13 @@ public struct MatchEngine {
                 side.active[idx].slot = slot
                 side.active[idx].slotRating = rating(of: side.active[idx].player, in: slot)
             }
+        }
+        // A reserve keeper sent on for an outfield player after a red card
+        // goes in goal, not into the place of the man he replaced.
+        if !side.active.contains(where: { $0.isOnPitch && $0.slot == .GK }),
+           let k = side.active.firstIndex(where: { $0.isOnPitch && $0.player.primaryPosition == .GK }) {
+            side.active[k].slot = .GK
+            side.active[k].slotRating = rating(of: side.active[k].player, in: .GK)
         }
     }
 
@@ -774,9 +793,14 @@ public struct MatchEngine {
         let coaching = isHome ? config.homeCoachingMultiplier : config.awayCoachingMultiplier
         let venue = (isHome && !config.neutralVenue) ? Tuning.homeAdvantage : 1.0
         var boost = coaching * venue
-        // A leader on the pitch lifts a side that is behind.
-        if goalDiff < 0, side.active.contains(where: { $0.isOnPitch && $0.player.personality == .leader }) {
-            boost *= 1.015
+        // A leader on the pitch lifts a side that is behind, and a captain
+        // who leads well lifts it a little more (nothing at 60 leadership or
+        // below, 1.5% at 90).
+        if goalDiff < 0 {
+            if side.active.contains(where: { $0.isOnPitch && $0.player.personality == .leader }) { boost *= 1.015 }
+            if let id = club.tactics.captain, let captain = side.active.first(where: { $0.isOnPitch && $0.player.id == id }) {
+                boost *= 1 + 0.015 * min(1, max(0, Double(captain.player.attributes.leadership - 60) / 30))
+            }
         }
         let bigMatch = config.isKnockout || config.derbyIntensity > 0
 
@@ -1050,6 +1074,61 @@ public struct MatchEngine {
         return outlook
     }
 
+    /// What a set of instructions should do to this eleven's match against
+    /// this opponent: goals scored and conceded per match compared with the
+    /// balanced approach in the club's current formation. The same sums as
+    /// the match itself.
+    public struct TacticsImpact {
+        public let goalsFor: Double
+        public let goalsAgainst: Double
+        public var gain: Double { goalsFor - goalsAgainst }
+        public var fit: StyleSuitability { StyleSuitability(goalDifferenceGain: gain) }
+    }
+
+    public static func impact(of plan: Tactics, for club: Club, against opponent: Club, isHome: Bool,
+                              config: SimulationConfig = SimulationConfig()) -> TacticsImpact {
+        let checkpoints = [1, 45, 78]
+        func tired(_ side: SideState, _ tactics: Tactics, at minute: Int) -> SideState {
+            let drain = fatigueDrain(tactics)
+            var out = side
+            for i in out.active.indices {
+                out.active[i].currentFatigue = min(100, out.active[i].currentFatigue
+                                                   + fatiguePerMinute(out.active[i], drain: drain) * Double(minute - 1))
+            }
+            return out
+        }
+        func threats(_ c: Club) -> (made: Double, conceded: Double) {
+            let own = SideState(club: c), other = SideState(club: opponent)
+            var made = 0.0, conceded = 0.0
+            for minute in checkpoints {
+                let a = setup(tired(own, c.tactics, at: minute), club: c, isHome: isHome, config: config,
+                              minute: minute, goalDiff: 0, isUserSide: true)
+                let b = setup(tired(other, opponent.tactics, at: minute), club: opponent, isHome: !isHome, config: config,
+                              minute: minute, goalDiff: 0, isUserSide: true)
+                let share = possessionShare(a, b)
+                made += projectedThreat(a, against: b, possession: share)
+                conceded += projectedThreat(b, against: a, possession: 1 - share)
+            }
+            let scale = 90.0 / Double(checkpoints.count) * Tuning.outlookToGoals
+            return (made * scale, conceded * scale)
+        }
+        var base = club
+        PlayStyle.balanced.apply(to: &base.tactics)
+        var candidate = club
+        candidate.tactics.formation = plan.formation
+        candidate.tactics.mentality = plan.mentality
+        candidate.tactics.pressing = plan.pressing
+        candidate.tactics.tempo = plan.tempo
+        candidate.tactics.width = plan.width
+        candidate.tactics.passingStyle = plan.passingStyle
+        if plan.formation != club.tactics.formation { candidate.fitLineupToFormation(repair: false) }
+        let before = threats(base), after = threats(candidate)
+        // The measured cost a named style has beyond these snapshots.
+        let correction = PlayStyle.matching(plan).map { Tuning.styleCorrection($0) } ?? 0
+        return TacticsImpact(goalsFor: after.made - before.made + correction / 2,
+                             goalsAgainst: after.conceded - before.conceded - correction / 2)
+    }
+
     /// An AI manager's choice of style for a match: what suits the squad
     /// against this opponent, with a lean towards the club's own philosophy
     /// so that not every side plays the same way.
@@ -1187,6 +1266,7 @@ public struct MatchEngine {
         // Legs tire.
         updateFatigue(&state.home, tactics: homeClub.tactics, weather: config.weather)
         updateFatigue(&state.away, tactics: awayClub.tactics, weather: config.weather)
+        applyMarking(&state, config: config)
 
         // Injuries that cannot wait, and substitutions.
         handleForcedChanges(&state, homeClub: homeClub, awayClub: awayClub, minute: minute, config: config)
@@ -1196,11 +1276,13 @@ public struct MatchEngine {
         if !userIsHome || autoSubsAllowed(config, minute: minute) {
             aiSubstitutions(&state.home, opponentGoals: awayGoalsNow, club: homeClub, isHome: true, minute: minute,
                             extraTime: extraTime, aggression: userIsHome ? config.userAutoSubAggression : .balanced,
+                            onlyChance: userIsHome && config.userAutoSubs == .halfTime,
                             events: &state.events)
         }
         if !userIsAway || autoSubsAllowed(config, minute: minute) {
             aiSubstitutions(&state.away, opponentGoals: homeGoalsNow, club: awayClub, isHome: false, minute: minute,
                             extraTime: extraTime, aggression: userIsAway ? config.userAutoSubAggression : .balanced,
+                            onlyChance: userIsAway && config.userAutoSubs == .halfTime,
                             events: &state.events)
         }
 
@@ -1287,6 +1369,48 @@ public struct MatchEngine {
                     state.away.active[i].managerTold = true
                 }
             }
+        }
+    }
+
+    // MARK: - Man-marking
+
+    /// The share of a man's influence his marker takes away (0.04 to 0.26):
+    /// marking, tackling and concentration, with the legs to stay with him,
+    /// against his pace, dribbling and movement.
+    static func markingGrip(marker: Player, target: Player, markerFatigue: Double = 0) -> Double {
+        let m = marker.attributes, t = target.attributes
+        let legs = 1.0 - min(100, max(0, markerFatigue)) / 100 * 0.25
+        let hold = Double(m.marking + m.tackling + m.concentration) / 3 * 0.65 + Double(m.pace + m.stamina) / 2 * 0.35 * legs
+        let slip = Double(t.dribbling + t.offTheBall + t.agility) / 3 * 0.65 + Double(t.pace) * 0.35
+        return max(0.04, min(0.26, 0.14 + (hold - slip) / 160))
+    }
+
+    /// What following a man costs the marker: his own level, and extra
+    /// tiredness every minute on top of the usual.
+    static let markerFactor = 0.95
+    static let markerExtraDrain = 0.25
+
+    /// Sets everyone's marking factor for this minute. The order only
+    /// counts while both men are on the pitch.
+    private static func applyMarking(_ state: inout PausedMatch, config: SimulationConfig) {
+        for i in state.home.active.indices where state.home.active[i].markingFactor != 1 { state.home.active[i].markingFactor = 1 }
+        for i in state.away.active.indices where state.away.active[i].markingFactor != 1 { state.away.active[i].markingFactor = 1 }
+        guard let order = config.marking else { return }
+        func place(_ id: UUID, in side: SideState) -> Int? {
+            side.active.firstIndex { $0.player.id == id && $0.isOnPitch }
+        }
+        if let m = place(order.markerId, in: state.home), let t = place(order.targetId, in: state.away) {
+            let grip = markingGrip(marker: state.home.active[m].player, target: state.away.active[t].player,
+                                   markerFatigue: state.home.active[m].currentFatigue)
+            state.away.active[t].markingFactor = 1 - grip
+            state.home.active[m].markingFactor = markerFactor
+            state.home.active[m].currentFatigue = min(100, state.home.active[m].currentFatigue + fatiguePerMinute(state.home.active[m], drain: markerExtraDrain))
+        } else if let m = place(order.markerId, in: state.away), let t = place(order.targetId, in: state.home) {
+            let grip = markingGrip(marker: state.away.active[m].player, target: state.home.active[t].player,
+                                   markerFatigue: state.away.active[m].currentFatigue)
+            state.home.active[t].markingFactor = 1 - grip
+            state.away.active[m].markingFactor = markerFactor
+            state.away.active[m].currentFatigue = min(100, state.away.active[m].currentFatigue + fatiguePerMinute(state.away.active[m], drain: markerExtraDrain))
         }
     }
 
@@ -1495,7 +1619,7 @@ public struct MatchEngine {
             let skill = header
                 ? Double(p.player.attributes.heading + p.player.attributes.jumping) / 140.0 * (1 + p.player.aerialBonus)
                 : Double(p.player.attributes.shooting + p.player.attributes.offTheBall) / 140.0
-            return positionWeight * pow(max(0.3, skill), 2) * (1 - p.currentFatigue / 250)
+            return positionWeight * pow(max(0.3, skill), 2) * (1 - p.currentFatigue / 250) * pow(p.markingFactor, 3)
         }
         let weights = candidates.map { weight(side.active[$0]) }
         let total = weights.reduce(0, +)
@@ -1628,9 +1752,10 @@ public struct MatchEngine {
                 assister = attSide.active[c].player
             }
             concede(&defSide, keeperIdx: gkIdx)
+            let beaten = keeperIndex(defSide).map { defSide.active[$0].player.lastName }
             let homeGoals = attackerIsHome ? attSide.goals : defSide.goals
             let awayGoals = attackerIsHome ? defSide.goals : attSide.goals
-            let text = Commentary.goal(scorer: shooter, assister: assister, club: attackingClub, opponent: defendingClub,
+            let text = Commentary.goal(scorer: shooter, assister: assister, club: attackingClub, opponent: defendingClub, keeper: beaten,
                                        minute: minute, homeGoals: homeGoals, awayGoals: awayGoals, isHome: attackerIsHome,
                                        goalType: isCounter ? .counterAttackBreakaway : nil,
                                        matchGoals: attSide.active[shooterIdx].goals)
@@ -1699,7 +1824,7 @@ public struct MatchEngine {
             if attackerIsHome { state.home = attSide; state.away = defSide } else { state.away = attSide; state.home = defSide }
         }
         attSide.corners += 1
-        let onPitch = attSide.active.indices.filter { attSide.active[$0].isOnPitch }
+        let onPitch = attSide.active.indices.filter { attSide.active[$0].isOnPitch && attSide.active[$0].slot != .GK }
         guard let takerIdx = onPitch.first(where: { attSide.active[$0].player.id == attackingClub.tactics.cornerTaker })
                 ?? onPitch.max(by: { attSide.active[$0].player.attributes.crossing < attSide.active[$1].player.attributes.crossing }) else { return }
         // Most corners come to nothing; about three in ten produce a shot.
@@ -1735,7 +1860,8 @@ public struct MatchEngine {
             attSide.active[takerIdx].assists += 1
             attSide.active[takerIdx].currentRating += 0.6
             concede(&defSide, keeperIdx: keeperIndex(defSide))
-            let text = Commentary.goal(scorer: target, assister: taker, club: attackingClub, opponent: defendingClub, minute: minute,
+            let beaten = keeperIndex(defSide).map { defSide.active[$0].player.lastName }
+            let text = Commentary.goal(scorer: target, assister: taker, club: attackingClub, opponent: defendingClub, keeper: beaten, minute: minute,
                                        homeGoals: attackerIsHome ? attSide.goals : defSide.goals,
                                        awayGoals: attackerIsHome ? defSide.goals : attSide.goals,
                                        isHome: attackerIsHome, goalType: .glancingCornerHeader,
@@ -1773,7 +1899,8 @@ public struct MatchEngine {
             attSide.active[takerIdx].goals += 1
             attSide.active[takerIdx].currentRating += 1.2
             concede(&defSide, keeperIdx: keeperIndex(defSide))
-            let text = Commentary.goal(scorer: taker, assister: nil, club: attackingClub, opponent: defendingClub, minute: minute,
+            let beaten = keeperIndex(defSide).map { defSide.active[$0].player.lastName }
+            let text = Commentary.goal(scorer: taker, assister: nil, club: attackingClub, opponent: defendingClub, keeper: beaten, minute: minute,
                                        homeGoals: attackerIsHome ? attSide.goals : defSide.goals,
                                        awayGoals: attackerIsHome ? defSide.goals : attSide.goals,
                                        isHome: attackerIsHome, goalType: .curlingFreeKick,
@@ -1959,7 +2086,8 @@ public struct MatchEngine {
             attSide.active[takerIdx].goals += 1
             attSide.active[takerIdx].currentRating += 0.8
             concede(&defSide, keeperIdx: gkIdx)
-            let text = Commentary.goal(scorer: taker, assister: nil, club: kickingClub, opponent: defendingClub, minute: minute,
+            let beaten = keeperIndex(defSide).map { defSide.active[$0].player.lastName }
+            let text = Commentary.goal(scorer: taker, assister: nil, club: kickingClub, opponent: defendingClub, keeper: beaten, minute: minute,
                                        homeGoals: kickerIsHome ? attSide.goals : defSide.goals,
                                        awayGoals: kickerIsHome ? defSide.goals : attSide.goals,
                                        isHome: kickerIsHome, goalType: .clinicalPenalty,
@@ -2087,6 +2215,11 @@ public struct MatchEngine {
 
     // MARK: - Injuries
 
+    /// The chance of any injury over ninety minutes at a given risk.
+    static func injuryChancePerMatch(risk: Double) -> Double {
+        1 - pow(1 - Tuning.injuryHazard * risk, 90)
+    }
+
     /// Each player on the pitch, each minute: fitness, tiredness, age and his
     /// own body (some players break down more than others) set the risk.
     private static func checkInjuries(_ side: inout SideState, club: Club, isHome: Bool, minute: Int, config: SimulationConfig,
@@ -2105,7 +2238,8 @@ public struct MatchEngine {
                                                     minute: minute,
                                                     pressing: club.tactics.pressing,
                                                     carryingKnock: side.active[idx].carryingKnock)
-            if Double.random(in: 0..<1) < Tuning.injuryHazard * risk {
+            let relapse = side.active[idx].player.rushedReturn != nil ? RushedReturn.riskFactor : 1.0
+            if Double.random(in: 0..<1) < Tuning.injuryHazard * risk * relapse {
                 injure(&side, index: idx, club: club, isHome: isHome, minute: minute, contact: false, events: &events)
             }
         }
@@ -2179,12 +2313,12 @@ public struct MatchEngine {
             // A keeper sent off: the reserve keeper comes on for an outfield
             // player, as any manager would do. Nobody used to take the gloves:
             // the side played on with the engine's lowest keeper rating and
-            // the keeper on the bench never came on. The manager's own
-            // side is his to change: his lineup is re-applied every minute of
-            // a live match, so the engine must not rearrange it.
+            // the keeper on the bench never came on. In a live match
+            // the manager's own side is his to change: his lineup is
+            // re-applied every minute, so the engine must not rearrange it.
             let keeperOnPitch = side.active.contains { $0.isOnPitch && $0.slot == .GK }
             let keeperSentOff = side.active.contains { $0.isSentOff && $0.slot == .GK }
-            if keeperSentOff, !keeperOnPitch, !isUser,
+            if keeperSentOff, !keeperOnPitch, !isUser || config.unattended,
                side.canSubstitute(atMinute: minute, extraTime: state.isExtraTime),
                let gkIdx = side.bench.firstIndex(where: { $0.primaryPosition == .GK }),
                let outIdx = side.active.indices
@@ -2223,12 +2357,16 @@ public struct MatchEngine {
         minute: Int,
         extraTime: Bool,
         aggression: MatchSettings.AutoSubAggression,
+        onlyChance: Bool,
         events: inout [MatchEvent]
     ) {
         guard minute >= 46, !side.bench.isEmpty, side.canSubstitute(atMinute: minute, extraTime: extraTime) else { return }
         // Decision points: rarely at the break, mostly from the hour.
         let decideNow: Bool
-        if minute == 46 { decideNow = Double.random(in: 0..<1) < (side.goals < opponentGoals ? 0.35 : 0.12) }
+        // Half-time-only changes get one look, so it must not be left to chance
+        // (it used to happen one match in eight).
+        if onlyChance { decideNow = minute == 46 }
+        else if minute == 46 { decideNow = Double.random(in: 0..<1) < (side.goals < opponentGoals ? 0.35 : 0.12) }
         else if minute < 55 { decideNow = Double.random(in: 0..<1) < 0.02 }
         else if minute <= 88 { decideNow = Double.random(in: 0..<1) < 0.10 }
         // Extra time brings an extra change and window; without this branch
@@ -2238,7 +2376,10 @@ public struct MatchEngine {
         guard decideNow else { return }
 
         let goalDiff = side.goals - opponentGoals
-        let threshold = aggression.fatigueThreshold
+        // Legs are about half as tired at the break as at full time, so a
+        // half-time-only assistant acts on less.
+        let threshold = aggression.fatigueThreshold * (onlyChance ? 0.5 : 1)
+        let needed = onlyChance ? 0.4 : 0.9
         var changesThisWindow = 0
         let maxThisWindow = minute >= 75 ? 3 : 2
         let subsCap = min(aggression.maxSubs + (extraTime ? 1 : 0), Tuning.maxSubs + (extraTime ? 1 : 0))
@@ -2269,7 +2410,7 @@ public struct MatchEngine {
                     reason = .protecting
                 }
                 score += max(0, Double(minute - 55) / 30.0)   // fresh legs as the game wears on
-                if score > (best?.score ?? 0.9) { best = (idx, score, reason) }
+                if score > (best?.score ?? needed) { best = (idx, score, reason) }
             }
             guard let choice = best else { break }
             // Who comes on.
@@ -2327,6 +2468,7 @@ public struct MatchEngine {
         var bonusesPaid = 0
         for ap in players {
             guard var p = club.player(withId: ap.player.id) else { continue }
+            if club.isUserClub { p.countGame(forClub: club.id) }
             p.recordMatch(
                 rating: (min(10, max(3, ap.currentRating)) * 10).rounded() / 10,
                 minutes: ap.minutesPlayed,

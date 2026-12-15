@@ -520,6 +520,8 @@ public struct Club: Codable, Identifiable, Hashable {
         tactics.startingXI.removeAll { $0 == id }
         tactics.substitutes.removeAll { $0 == id }
         if tactics.captain == id { tactics.captain = nil }
+        if tactics.viceCaptain == id { tactics.viceCaptain = nil }
+        if tactics.regularCaptain == id { tactics.regularCaptain = nil }
         if tactics.cornerTaker == id { tactics.cornerTaker = nil }
         if tactics.freeKickTaker == id { tactics.freeKickTaker = nil }
         if tactics.penaltyTaker == id { tactics.penaltyTaker = nil }
@@ -615,22 +617,51 @@ public struct Club: Codable, Identifiable, Hashable {
         updateLineupRoles()
     }
 
+    /// The captain leads when he plays. Without him the vice-captain takes the
+    /// armband, then the best leader on the pitch, until the captain is back.
+    private mutating func chooseCaptain(from starters: [Player]) {
+        func starts(_ id: UUID?) -> Bool { id.map { wanted in starters.contains { $0.id == wanted } } ?? false }
+        if starts(tactics.regularCaptain) {
+            tactics.captain = tactics.regularCaptain
+            tactics.regularCaptain = nil
+            return
+        }
+        if starts(tactics.captain) { return }
+        if tactics.regularCaptain == nil { tactics.regularCaptain = tactics.captain }
+        tactics.captain = starts(tactics.viceCaptain) ? tactics.viceCaptain
+            : starters.max { $0.attributes.leadership < $1.attributes.leadership }?.id
+    }
+
+    /// Set pieces are for outfield players; a keeper only in an eleven of keepers.
+    private func bestTaker(from starters: [Player], _ attribute: (Player) -> Int) -> UUID? {
+        let outfield = starters.filter { $0.primaryPosition != .GK }
+        return (outfield.isEmpty ? starters : outfield).max { attribute($0) < attribute($1) }?.id
+    }
+
+    private func canTakeSetPieces(_ id: UUID?, among starters: [Player]) -> Bool {
+        guard let id else { return false }
+        return starters.contains { $0.id == id && $0.primaryPosition != .GK }
+    }
+
+    /// Fills set-piece duties that nobody holds, or that fall to a goalkeeper
+    /// or someone outside the eleven.
+    private mutating func chooseTakers(from starters: [Player]) {
+        if !canTakeSetPieces(tactics.penaltyTaker, among: starters) {
+            tactics.penaltyTaker = bestTaker(from: starters) { $0.attributes.penalties }
+        }
+        if !canTakeSetPieces(tactics.freeKickTaker, among: starters) {
+            tactics.freeKickTaker = bestTaker(from: starters) { $0.attributes.freeKicks }
+        }
+        if !canTakeSetPieces(tactics.cornerTaker, among: starters) {
+            tactics.cornerTaker = bestTaker(from: starters) { $0.attributes.crossing }
+        }
+    }
+
     /// Keeps preferred roles where possible, replacing players outside the XI.
     mutating func updateLineupRoles() {
-        let selectedStarters = Set(tactics.startingXI)
         let starters = startingXIPlayers
-        if tactics.captain == nil || !selectedStarters.contains(tactics.captain!) {
-            tactics.captain = starters.max(by: { $0.attributes.leadership < $1.attributes.leadership })?.id
-        }
-        if tactics.penaltyTaker == nil || !selectedStarters.contains(tactics.penaltyTaker!) {
-            tactics.penaltyTaker = starters.max(by: { $0.attributes.penalties < $1.attributes.penalties })?.id
-        }
-        if tactics.freeKickTaker == nil || !selectedStarters.contains(tactics.freeKickTaker!) {
-            tactics.freeKickTaker = starters.max(by: { $0.attributes.freeKicks < $1.attributes.freeKicks })?.id
-        }
-        if tactics.cornerTaker == nil || !selectedStarters.contains(tactics.cornerTaker!) {
-            tactics.cornerTaker = starters.max(by: { $0.attributes.crossing < $1.attributes.crossing })?.id
-        }
+        chooseCaptain(from: starters)
+        chooseTakers(from: starters)
     }
 
     /// The pairing of rows (players) to columns (positions) with the highest
@@ -831,29 +862,8 @@ public struct Club: Codable, Identifiable, Hashable {
         // longer in the starting XI (sold, injured, suspended, or benched).
         let xiIds = Set(tactics.startingXI)
         let starters = players.filter { xiIds.contains($0.id) }
-        func bestStarter(_ attribute: (Player) -> Int) -> UUID? {
-            starters.max { attribute($0) < attribute($1) }?.id
-        }
-        if let captain = tactics.captain, xiIds.contains(captain) {
-            // Keep the current captain.
-        } else {
-            tactics.captain = bestStarter { $0.attributes.leadership }
-        }
-        if let taker = tactics.penaltyTaker, xiIds.contains(taker) {
-            // Keep the current penalty taker.
-        } else {
-            tactics.penaltyTaker = bestStarter { $0.attributes.penalties }
-        }
-        if let taker = tactics.freeKickTaker, xiIds.contains(taker) {
-            // Keep the current free-kick taker.
-        } else {
-            tactics.freeKickTaker = bestStarter { $0.attributes.freeKicks }
-        }
-        if let taker = tactics.cornerTaker, xiIds.contains(taker) {
-            // Keep the current corner taker.
-        } else {
-            tactics.cornerTaker = bestStarter { $0.attributes.crossing }
-        }
+        chooseCaptain(from: starters)
+        chooseTakers(from: starters)
         
         // Top up the bench from available reserves without disturbing the starting XI.
         let availableReserves = players.filter {
@@ -1352,6 +1362,10 @@ public struct Tactics: Codable, Hashable {
     public var freeKickTaker: UUID?
     public var penaltyTaker: UUID?
     public var captain: UUID?
+    /// Wears the armband when the captain is out of the side.
+    public var viceCaptain: UUID?
+    /// The captain while his vice-captain is standing in for him.
+    public var regularCaptain: UUID?
     
     public init(
         formation: FormationPreset = .f442,

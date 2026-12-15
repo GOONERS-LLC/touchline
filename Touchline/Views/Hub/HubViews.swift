@@ -275,6 +275,7 @@ public struct DashboardView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    DecisionCards()
                     managerTiles
                 }
             }

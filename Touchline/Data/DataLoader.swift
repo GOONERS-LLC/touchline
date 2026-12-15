@@ -333,6 +333,7 @@ public final class DataLoader {
         let attributes = generateAttributes(
             overall: raw.overall,
             position: primaryPos,
+            age: raw.age,
             specialties: raw.specialties
         )
         
@@ -365,6 +366,7 @@ public final class DataLoader {
     public static func generateAttributes(
         overall: Int,
         position: Position,
+        age: Int = 25,
         specialties: [String: Int]? = nil
     ) -> PlayerAttributes {
         
@@ -551,6 +553,8 @@ public final class DataLoader {
             attrs.commandOfArea = 10
         }
         
+        attrs.setRoleRatings(overall: overall, position: position, age: age) { _ in Double.random(in: 0..<1) }
+
         // Apply specialties dictionary overrides
         if let specs = specialties {
             applySpecialties(&attrs, specialties: specs)
@@ -641,7 +645,7 @@ public final class DataLoader {
             let overall = max(40, min(92, baseRating + variance))
             let potential = age < 24 ? overall + Int.random(in: 4...12) : overall
             
-            let attrs = generateAttributes(overall: overall, position: pos)
+            let attrs = generateAttributes(overall: overall, position: pos, age: age)
             let weeklyWage = Player.calculateWage(overall: overall, age: age, tier: tier)
             let contract = Contract(wage: weeklyWage, yearsRemaining: Int.random(in: 3...5))
             
@@ -704,7 +708,7 @@ public final class DataLoader {
             let ceiling = min(99, 82 + club.youthAcademyLevel * 3 + (potBonus >= 26 ? 2 : 0))
             let potential = max(overall + 5, min(ceiling, overall + potBonus))
 
-            let attrs = generateAttributes(overall: overall, position: pos)
+            let attrs = generateAttributes(overall: overall, position: pos, age: age)
             // Academies are mostly local, with some overseas recruits.
             let identity = NamePools.randomIdentity(for: club.leagueTier.country)
             let player = Player(

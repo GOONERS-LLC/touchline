@@ -97,6 +97,7 @@ extension GameState {
 
     /// The club's answer to an offer to borrow a player.
     public func proposeLoan(playerId: UUID, _ offer: LoanProposal) -> LoanReply {
+        if let signingBan { return .refused(signingBan) }
         guard isTransferWindowOpen else { return .refused("Loans can only be agreed while a transfer window is open.") }
         guard let userIdx = clubs.firstIndex(where: { $0.isUserClub }),
               let parentIdx = clubs.firstIndex(where: { !$0.isUserClub && $0.player(withId: playerId) != nil }),

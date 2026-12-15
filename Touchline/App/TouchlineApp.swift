@@ -53,7 +53,10 @@ struct TouchlineApp: App {
             savedState.isMatchInProgress = false
             savedState.compactArchivedResults()
             savedState.seedRivalriesIfNeeded()
+            savedState.repairRoleRatings()
+            savedState.seedClubGames()
             savedState.ensureGoalkeepersEverywhere()
+            savedState.settleAbandonedMatch()
             return savedState
         } catch SaveManagerError.fileNotFound(_) {
             return GameState.makeFreshWorld()

@@ -245,6 +245,8 @@ public final class GameState: Codable {
     public var loanBans: [UUID: String] = [:]
     /// Time played, sessions, seasons and matches for this career.
     public var playStats = PlayStats()
+    /// Save data for the newer career features.
+    public var extras = CareerExtras()
     /// When the app last came to the front. Not saved.
     @ObservationIgnored var playingSince: Date?
 
@@ -489,6 +491,7 @@ public final class GameState: Codable {
         clubRecords = other.clubRecords
         loanBans = other.loanBans
         playStats = other.playStats
+        extras = other.extras
         loanCounters = other.loanCounters
         dismissedTips = other.dismissedTips
         achievements = other.achievements
@@ -576,6 +579,7 @@ public final class GameState: Codable {
         snapshot.pendingSponsorOffers = pendingSponsorOffers
         snapshot.loanBans = loanBans
         snapshot.playStats = playStats
+        snapshot.extras = extras
         snapshot.loanCounters = loanCounters
         snapshot.sponsorAgencyCooldown = sponsorAgencyCooldown
         snapshot.awaitingClubPurchase = awaitingClubPurchase
@@ -622,6 +626,8 @@ public final class GameState: Codable {
     public func loadCareer(from loaded: GameState) {
         replaceContents(with: loaded)
         compactArchivedResults()
+        repairRoleRatings()
+        seedClubGames()
         // Older saves: give one-position players the other roles they suit.
         assignSecondaryPositions()
         // Older saves can hold tens of thousands of stories: trim them.
@@ -1229,6 +1235,7 @@ public final class GameState: Codable {
         if String(season.currentDate.prefix(7)) != monthBefore {
             applyMonthlyTraining()
             sendMonthlyFinanceReport()
+            runCareerLifeMonth()
         }
 
         // 5b. Advance European competitions (one European matchweek from domestic week 3).
@@ -1246,6 +1253,7 @@ public final class GameState: Codable {
         reviewFanPressureOnManager()
         checkOwnerWeeklyAchievements()
         runOwnerDepthWeek()
+        if !isCupNight { runCareerLifeWeek(days: daysToNext) }
 
         // 5d. Promotion play-offs follow the last league round, as real matches.
         progressLeaguePlayOffs()
@@ -2983,6 +2991,7 @@ public final class GameState: Codable {
         )
         config.weather = MatchWeather.forMatch(date: fixture.date, country: homeClub.leagueTier.country, fixtureId: fixture.id)
         applyManagerCoaching(to: &config, home: fixture.homeClubId, away: fixture.awayClubId)
+        applyMatchPlans(to: &config, fixture: fixture)
         // Only the user's own matches are read; the rest just need a score.
         config.narrate = userClubId.map { fixture.involves(clubId: $0) } ?? true
         if let carry {
@@ -3053,6 +3062,7 @@ public final class GameState: Codable {
                 clubs[userIdx].tactics = prepared.home.id == uid ? prepared.home.tactics : prepared.away.tactics
             }
             syncUserLineupToPitch()
+            noteKickOff(fixtureId)
         }
         return true
     }
@@ -3064,6 +3074,8 @@ public final class GameState: Codable {
     public func advanceLiveMatch(through minute: Int) -> Bool {
         guard var session = liveMatch, session.finished == nil,
               let fixture = season.fixtures.first(where: { $0.id == session.fixtureId }), !fixture.isPlayed else { return false }
+        // A marking order given (or lifted) during the match.
+        if session.config.userClubId != nil { session.config.marking = markingOrder(for: fixture) }
         var home = session.home
         var away = session.away
         if let uid = userClubId, gameMode == .manageClub, let current = club(withId: uid) {
@@ -3153,11 +3165,14 @@ public final class GameState: Codable {
                 // Nobody is waiting on the touchline any more.
                 var config = session.config
                 config.pauseForUserDecisions = false
+                config.unattended = true
+                if config.userClubId != nil { config.marking = markingOrder(for: fixture) }
                 result = MatchEngine.resume(session.paused, home: &homeClub, away: &awayClub, config: config)
             }
             liveMatch = nil
         } else {
-            let prepared = prepareMatch(fixture, homeIdx: homeIdx, awayIdx: awayIdx)
+            var prepared = prepareMatch(fixture, homeIdx: homeIdx, awayIdx: awayIdx)
+            prepared.config.unattended = true
             homeClub = prepared.home
             awayClub = prepared.away
             homeSuspensionsBefore = prepared.homeSuspensions
@@ -3259,6 +3274,7 @@ public final class GameState: Codable {
 
         fixture.isPlayed = true
         fixture.result = archived
+        if extras.matchUnderway == fixture.id { extras.matchUnderway = nil }
 
         if let uid = userClubId, fixture.involves(clubId: uid),
            let derby = rivalry(between: fixture.homeClubId, and: fixture.awayClubId) {
@@ -3271,6 +3287,10 @@ public final class GameState: Codable {
                 updateOwnerMatchPerformance(after: result, userWasHome: fixture.homeClubId == userClubId)
             } else if gameMode == .manageClub {
                 updateBoardConfidence(after: result, userWasHome: fixture.homeClubId == userClubId)
+                let atHome = fixture.homeClubId == userClubId
+                recordHeadToHead(opponent: atHome ? awayClub : homeClub,
+                                 goals: atHome ? result.homeGoals : result.awayGoals,
+                                 against: atHome ? result.awayGoals : result.homeGoals)
             }
         }
     }
@@ -3524,7 +3544,7 @@ public final class GameState: Codable {
     /// of the talks. A signing-on bonus counts towards what he gets.
     @discardableResult
     public func renewContract(playerId: UUID, wage: Int, years: Int, signingBonus: Int = 0,
-                              bonuses: [ContractBonus] = []) -> ContractRenewalResult {
+                              bonuses: [ContractBonus] = [], relegationCut: Bool = false) -> ContractRenewalResult {
         guard let clubIdx = clubs.firstIndex(where: { $0.isUserClub }) else {
             return ContractRenewalResult(accepted: false, message: "You do not currently control a club.")
         }
@@ -3543,6 +3563,7 @@ public final class GameState: Codable {
         let demand = contractRenewalWage(for: player)
         let bonus = max(0, signingBonus)
         let floor = Double(demand) * renewalFlexibility(player: player, club: clubs[clubIdx], years: years)
+            * (relegationCut ? Contract.relegationClausePrice : 1)
         let offered = bonuses.filter { $0.amount > 0 }
         // The signing-on bonus and performance bonuses count towards his
         // package, and lower the wage he counters with.
@@ -3604,6 +3625,7 @@ public final class GameState: Codable {
         updated.yearsRemaining = years
         updated.signingDate = season.currentDate
         updated.bonuses = offered.isEmpty ? nil : offered
+        updated.relegationCut = relegationCut ? true : nil
         clubs[clubIdx].players[playerIdx].contract = updated
         clubs[clubIdx].finances.currentWageBill = clubs[clubIdx].totalWeeklyWageBill
 
@@ -4082,7 +4104,19 @@ public final class GameState: Codable {
             let share = player.wage > 0 ? min(100, (offer.offeredWage ?? player.wage) * 100 / player.wage) : 100
             completed = completeAgreedLoan(playerId: player.id, fromIdx: sellerIdx, toIdx: buyerIdx, wageShare: share)
         } else {
+            // The right to buy him back takes a tenth off the fee.
+            let wantsBuyBack = extras.buyBackWanted.remove(offer.id) != nil && canAskBuyBack(for: player)
+            if wantsBuyBack { offer.fee = Int(Double(offer.fee) * (1 - Self.buyBackDiscount)) }
             completed = completeSigning(player: player, buyerIdx: buyerIdx, sellerIdx: sellerIdx, fee: offer.fee, wage: offer.offeredWage ?? player.wage, years: offer.contractYears ?? 3)
+            if completed && wantsBuyBack {
+                let clause = BuyBackClause(playerId: player.id, playerName: player.fullName, holderId: clubs[sellerIdx].id,
+                                           clubId: clubs[buyerIdx].id, fee: buyBackFee(sale: offer.fee, player: player),
+                                           until: Self.dateAdding(years: 3, to: season.currentDate))
+                extras.buyBacks.append(clause)
+                addNews(headline: "Buy-Back Clause for \(player.fullName)",
+                        body: "We can buy \(player.fullName) back from \(clubs[buyerIdx].name) for \(Player.formatCurrency(clause.fee)) at any time in the next three years. The option is in the Actions menu on his profile.",
+                        category: .transfer, sender: "Director of Football")
+            }
         }
         if completed && wasKeyPlayer && gameMode == .createClub {
             // Selling a first-team regular costs the owner goodwill.
@@ -4251,6 +4285,7 @@ public final class GameState: Codable {
         guard buyerIdx >= 0, buyerIdx < clubs.count else { return false }
         if let sellerIdx = sellerIdx, sellerIdx == buyerIdx { return false }
         guard fee >= 0, wage > 0, years > 0 else { return false }
+        if clubs[buyerIdx].isUserClub && signingBan != nil { return false }
 
         // The player may have moved (or been signed from the free-agent pool) in
         // the weeks since the bid was made. Never complete against a stale club.
@@ -4345,6 +4380,10 @@ public final class GameState: Codable {
         clubs[buyerIdx].finances.balance -= paidNow
         if clubs[buyerIdx].isUserClub { seasonLedger?.transfers += paidNow; checkTransferAchievements(fee: fee, userBought: true) }
         if let sellerIdx, clubs[sellerIdx].isUserClub { checkTransferAchievements(fee: fee, userBought: false) }
+        signed.rushedReturn = nil
+        // Shirt numbers belong to the club he leaves.
+        signed.squadNumber = nil
+        signed.settlingIn = settlingPeriod(for: signed, from: sellerIdx.map { clubs[$0] }, to: clubs[buyerIdx])
         signed.awaitingDebut = true
         clubs[buyerIdx].addPlayer(signed)
         clubs[buyerIdx].finances.currentWageBill = clubs[buyerIdx].totalWeeklyWageBill
@@ -4402,7 +4441,7 @@ public final class GameState: Codable {
             
             let age = Int.random(in: 18...35)
             let potential = min(99, overall + (age <= 23 ? Int.random(in: 3...12) : Int.random(in: 0...3)))
-            let attrs = DataLoader.generateAttributes(overall: overall, position: position)
+            let attrs = DataLoader.generateAttributes(overall: overall, position: position, age: age)
             
             let player = Player(
                 firstName: firstNames.randomElement() ?? "Alex",
@@ -4958,7 +4997,8 @@ public final class GameState: Codable {
         var belowTarget = 0
         if round >= 8, let target = boardTarget(for: clubs[clubIdx]),
            let position = table.firstIndex(where: { $0.clubId == clubs[clubIdx].id }).map({ $0 + 1 }) {
-            belowTarget = position - target.position
+            // A club starting on minus 12 is judged on staying up, in the summer.
+            belowTarget = runningChallenge == .greatEscape ? 0 : position - target.position
             if belowTarget >= 6 {
                 jobSecurity.boardConfidence = max(0, jobSecurity.boardConfidence - 2)
             } else if belowTarget >= 3 {
@@ -5389,6 +5429,9 @@ public final class GameState: Codable {
             clubs[cIdx].finances.currentWageBill = clubs[cIdx].totalWeeklyWageBill
         }
 
+        // Players who signed for next season in the spring move now.
+        completePreContracts(date: preseasonDate)
+
         // Expired contracts. A manager's own players who were not offered a new
         // deal leave on a free; every other club renews the players it values
         // and releases the rest into the free-agent market.
@@ -5492,6 +5535,7 @@ public final class GameState: Codable {
         }
 
         processRetirementsAndSquadRenewal()
+        runLegendsSummer()
         settleAIClubFinances()
 
         // Season tickets for the new season go on sale at the user's club.
@@ -5674,6 +5718,7 @@ public final class GameState: Codable {
                 guard clubs[cIdx].players.count > 14 else { break }
                 clubs[cIdx].removePlayer(withId: player.id)
                 if clubs[cIdx].isUserClub {
+                    rememberRetirement(player, clubId: clubs[cIdx].id)
                     userRetirements.append("\(player.fullName) (\(player.age))")
                 }
             }
@@ -5810,7 +5855,7 @@ public final class GameState: Codable {
             weight: position == .GK ? Int.random(in: 78...90) : Int.random(in: 64...84),
             preferredFoot: Double.random(in: 0...1) < 0.25 ? .left : .right,
             positions: [position],
-            attributes: DataLoader.generateAttributes(overall: overall, position: position),
+            attributes: DataLoader.generateAttributes(overall: overall, position: position, age: age),
             overall: overall,
             potential: potential,
             contract: Contract(wage: wage, yearsRemaining: 3, signingDate: season.currentDate)
@@ -5979,6 +6024,10 @@ public final class GameState: Codable {
         })
         let promotedIds = Set((promotions.values.flatMap { $0 } + playOffPromotions.values.flatMap { $0 }).filter { moved.contains($0) })
         let relegatedIds = Set(relegations.values.flatMap { $0 }.filter { moved.contains($0) })
+        applyRelegationClauses(relegatedIds)
+        if let uid = userClubId {
+            judgeChallenge(position: userSeasonSnapshot?.position, promoted: promotedIds.contains(uid), relegated: relegatedIds.contains(uid))
+        }
         evolveClubReputations(finalTables: finalTables, promoted: promotedIds, relegated: relegatedIds)
         refreshCentralIncome()
         checkSeasonAchievements(finalTables: finalTables, promoted: userClubId.map { promotedIds.contains($0) } ?? false)
@@ -6696,6 +6745,7 @@ public final class GameState: Codable {
             markOfferMailRead(offerId: pendingTransferOffers[idx].id)
         }
         negotiationTargetPlayerId = nil
+        leaveClubBehind()
     }
 
     /// Builds a pool of realistic job offers for the user based on their current
@@ -7262,6 +7312,7 @@ public final class GameState: Codable {
         case clubRecords
         case loanBans
         case playStats
+        case extras
         case dismissedTips
         case achievements
         case pendingOwnerDecision
@@ -7331,6 +7382,7 @@ public final class GameState: Codable {
         try container.encode(clubRecords, forKey: .clubRecords)
         try container.encode(loanBans, forKey: .loanBans)
         try container.encode(playStats, forKey: .playStats)
+        try container.encode(extras, forKey: .extras)
         try container.encode(dismissedTips, forKey: .dismissedTips)
         try container.encode(achievements, forKey: .achievements)
         try container.encodeIfPresent(pendingOwnerDecision, forKey: .pendingOwnerDecision)
@@ -7402,6 +7454,7 @@ public final class GameState: Codable {
         self.loanBans = try container.decodeIfPresent([UUID: String].self, forKey: .loanBans) ?? [:]
         let savedPlayStats = try container.decodeIfPresent(PlayStats.self, forKey: .playStats)
         self.playStats = savedPlayStats ?? PlayStats()
+        self.extras = try container.decodeIfPresent(CareerExtras.self, forKey: .extras) ?? CareerExtras()
         self.dismissedTips = try container.decodeIfPresent([String].self, forKey: .dismissedTips) ?? []
         self.achievements = try container.decodeIfPresent([String: String].self, forKey: .achievements) ?? [:]
         self.pendingOwnerDecision = try container.decodeIfPresent(OwnerDecision.self, forKey: .pendingOwnerDecision)

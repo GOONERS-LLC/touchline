@@ -52,6 +52,7 @@ public struct Commentary {
         assister: Player?,
         club: Club,
         opponent: Club,
+        keeper beaten: String? = nil,
         minute: Int,
         homeGoals: Int,
         awayGoals: Int,
@@ -66,7 +67,7 @@ public struct Commentary {
         let tally = matchGoals == 2 ? " Two for him!" : matchGoals == 3 ? " HAT-TRICK!" : matchGoals >= 4 ? " \(matchGoals) for him!"
             : scorer.awaitingDebut == true ? " On his debut!" : ""
         let shortText = "GOAL! \(scorer.displayName) (\(club.name))\(how) \(minute)' [\(homeGoals)-\(awayGoals)]\(tally)"
-        let keeper = opponent.startingXIPlayers.first { $0.primaryPosition == .GK }?.lastName ?? "the keeper"
+        let keeper = beaten ?? opponent.startingXIPlayers.first { $0.primaryPosition == .GK }?.lastName ?? "the keeper"
         var body = GoalLines.body(type: type, scorer: scorer, assister: assister, keeper: keeper,
                                   club: club, opponent: opponent, minute: minute)
         // Free kicks and penalties draw on bigger pools of their own.
@@ -108,7 +109,8 @@ public struct Commentary {
                 extras.append(CommentaryLines.assistPraise(assister: assister, scorer: scorer).randomElement()!)
             }
         }
-        if type != .clinicalPenalty && Double.random(in: 0..<1) < 0.3 {
+        // Not when the goal line has already said what the keeper did.
+        if type != .clinicalPenalty && !body.localizedCaseInsensitiveContains(keeper) && Double.random(in: 0..<1) < 0.4 {
             extras.append(CommentaryLines.keeperReaction(keeper: keeper).randomElement()!)
         }
         if Double.random(in: 0..<1) < 0.6 {

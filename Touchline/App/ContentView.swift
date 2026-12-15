@@ -608,6 +608,8 @@ public struct ManagerProfileView: View {
                 attributeRow(.youthDevelopment, value: gameState.manager.youthDevelopment)
             }
 
+            if gameState.gameMode == .manageClub { ManagerCareerSections() }
+
             Section(header: Text("Career History")) {
                 if gameState.manager.careerHistory.isEmpty {
                     Text("No completed seasons yet. Finish a campaign to build your record.")
@@ -1092,6 +1094,9 @@ public struct PlayerRowView: View {
 
 public struct TacticsView: View {
     @Environment(GameState.self) private var gameState
+    /// Opened from a live match: the named styles and the automatic eleven
+    /// are left out, and the marking order is added.
+    var inMatch = false
     
     /// Applies a mutation to the user's club tactics and writes the club back
     /// into the world state.
@@ -1113,14 +1118,21 @@ public struct TacticsView: View {
                 VStack(spacing: 16) {
                     GFTabs(selection: $pane)
                     if pane == .tactics {
-                        playStyleCard(userClub)
+                        if !inMatch { playStyleCard(userClub) }
+                        TacticSlotsCard(club: userClub)
                         tacticsCard(userClub)
+                        if inMatch, let fixture = gameState.activeMatchFixture {
+                            MarkingCard(fixture: fixture)
+                        }
+                        if !inMatch {
                         Button("Auto-Pick Best XI") { gameState.autoPickUserLineup() }
                             .buttonStyle(.gfPrimary)
                             .padding(.horizontal, 40)
                             .accessibilityHint("Selects the highest rated available players for each position")
+                        }
                     } else {
-                        roleCard("Captain", info: "Leads the side. Leadership counts.", keyPath: \.captain, club: userClub) { $0.attributes.leadership }
+                        roleCard("Captain", info: "Lifts the side when it is behind: up to 1.5% with 90 leadership, nothing at 60 or below.", keyPath: \.captain, club: userClub) { $0.attributes.leadership }
+                        roleCard("Vice-Captain", info: "Wears the armband when the captain is not playing, and speaks for the squad when he is hurt.", keyPath: \.viceCaptain, club: userClub) { $0.attributes.leadership }
                         roleCard("Penalty Taker", info: "Takes every spot kick. Penalties and composure count.", keyPath: \.penaltyTaker, club: userClub) { $0.attributes.penalties }
                         roleCard("Free Kick Taker", info: "Shoots or crosses from free kicks.", keyPath: \.freeKickTaker, club: userClub) { $0.attributes.freeKicks }
                         roleCard("Corner Taker", info: "Delivers corners. Crossing counts.", keyPath: \.cornerTaker, club: userClub) { $0.attributes.crossing }
@@ -1306,9 +1318,18 @@ public struct TacticsView: View {
     }
 
     /// "CAPTAIN ⓘ  [CAM  B. FERNANDES  93]  CHANGE".
+    private func choose(_ id: UUID?, for role: WritableKeyPath<Tactics, UUID?>) {
+        guard let idx = gameState.clubs.firstIndex(where: { $0.isUserClub }) else { return }
+        gameState.clubs[idx].tactics[keyPath: role] = id
+        // A captain picked by hand is the captain; nobody is standing in for him.
+        if role == \.captain { gameState.clubs[idx].tactics.regularCaptain = nil }
+    }
+
     private func roleCard(_ title: String, info: String, keyPath: WritableKeyPath<Tactics, UUID?>, club: Club,
                           score: @escaping (Player) -> Int) -> some View {
-        let options = club.startingXIPlayers.sorted { score($0) > score($1) }
+        // Goalkeepers can lead the side but do not take set pieces.
+        let leads = keyPath == \.captain || keyPath == \.viceCaptain
+        let options = club.startingXIPlayers.filter { leads || $0.primaryPosition != .GK }.sorted { score($0) > score($1) }
         let chosen = club.tactics[keyPath: keyPath].flatMap { id in club.startingXIPlayers.first { $0.id == id } }
         return VStack(alignment: .leading, spacing: 10) {
             Text(title.uppercased()).font(.gfDisplay(19))
@@ -1335,13 +1356,9 @@ public struct TacticsView: View {
             HStack {
                 Spacer()
                 Menu {
-                    Button("Automatic") {
-                        if let idx = gameState.clubs.firstIndex(where: { $0.isUserClub }) { gameState.clubs[idx].tactics[keyPath: keyPath] = nil }
-                    }
+                    Button("Automatic") { choose(nil, for: keyPath) }
                     ForEach(options) { player in
-                        Button("\(player.displayName) (\(score(player)))") {
-                            if let idx = gameState.clubs.firstIndex(where: { $0.isUserClub }) { gameState.clubs[idx].tactics[keyPath: keyPath] = player.id }
-                        }
+                        Button("\(player.displayName) (\(score(player)))") { choose(player.id, for: keyPath) }
                     }
                 } label: {
                     Text(chosen == nil ? "ADD" : "CHANGE")
@@ -1353,27 +1370,6 @@ public struct TacticsView: View {
             }
         }
         .gfCard()
-    }
-}
-
-extension TacticsView {
-    /// A picker over the starting XI for a captain or set-piece role, best
-    /// suited first, with the relevant attribute shown.
-    fileprivate func setPiecePicker(_ title: String, keyPath: WritableKeyPath<Tactics, UUID?>, club: Club,
-                                    score: @escaping (Player) -> Int) -> some View {
-        let options = club.startingXIPlayers.sorted { score($0) > score($1) }
-        return Picker(title, selection: Binding<UUID?>(
-            get: { club.tactics[keyPath: keyPath] },
-            set: { newValue in
-                if let idx = gameState.clubs.firstIndex(where: { $0.isUserClub }) {
-                    gameState.clubs[idx].tactics[keyPath: keyPath] = newValue
-                }
-            }
-        )) {
-            ForEach(options) { player in
-                Text("\(player.displayName) (\(score(player)))").tag(UUID?.some(player.id))
-            }
-        }
     }
 }
 
@@ -1433,6 +1429,11 @@ public struct TrainingView: View {
                         .accessibilityLabel("\(focus.title) training")
                         .accessibilityHint(isAvailable ? focus.detail : "Training is already complete for this matchweek")
                     }
+                }
+
+                if gameState.gameMode == .manageClub {
+                    TrainingWeekSection()
+                    MentoringSection()
                 }
 
                 Section("Squad Pulse") {
@@ -1887,7 +1888,6 @@ public struct StandingsView: View {
 
 public struct TransferHubView: View {
     @Environment(GameState.self) private var gameState
-    @State private var showFreeAgents = false
     @State private var marketFeed = 0
     
     public var body: some View {
@@ -1919,6 +1919,18 @@ public struct TransferHubView: View {
                 .listRowBackground(Color.clear)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Transfer window: \(gameState.transferWindowStatus)")
+            }
+
+            if gameState.gameMode == .manageClub {
+                Section {
+                    NavigationLink(destination: ScoutingView()) {
+                        LabeledContent("Scouting", value: gameState.extras.scoutTrips.first.map { "Scout in \($0.country.displayName)" }
+                                       ?? (gameState.extras.scoutReports.isEmpty ? "Send a scout abroad" : "\(gameState.extras.scoutReports.count) reports"))
+                    }
+                    ForEach(gameState.extras.preContracts.filter { $0.toClubId == gameState.userClubId }, id: \.playerId) { deal in
+                        LabeledContent(deal.playerName, value: "Joins free in the summer")
+                    }
+                }
             }
             
             let mine = gameState.actionableOffers.filter { !$0.isIncoming }
@@ -1962,30 +1974,6 @@ public struct TransferHubView: View {
                 }
             }
 
-            Section(header: Text("Free Agent Market")) {
-                Toggle(isOn: $showFreeAgents) {
-                    Label("Browse Free Agents (\(gameState.freeAgents.count))", systemImage: "person.crop.circle.badge.questionmark")
-                }
-                .accessibilityHint("Free agents are hidden unless this is switched on")
-                if showFreeAgents {
-                    if gameState.freeAgents.isEmpty {
-                        Text("No free agents currently scouting.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(gameState.freeAgents.prefix(15)) { player in
-                            NavigationLink(destination: PlayerDetailView(playerId: player.id)) {
-                                PlayerRowView(player: player)
-                                    // Read like the transfer market: name,
-                                    // position, rating, state, then stats.
-                                    .accessibilityElement(children: .ignore)
-                                    .accessibilityLabel(freeAgentLabel(player))
-                            }
-                        }
-                    }
-                }
-            }
-            
             Section(header: Text("Around the World")) {
                 GFTabs(selection: $marketFeed, options: [(0, "Latest"), (1, "Record Fees"), (2, "Loans")], compact: true)
                 let records = feedRecords
@@ -2027,12 +2015,6 @@ public struct TransferHubView: View {
     }
 
     /// This season's moves for the selected feed.
-    /// "Name, position, rated N, state, age, value, then the six stats."
-    private func freeAgentLabel(_ player: Player) -> String {
-        let stats = player.faceStats.map { "\($0.label) \($0.value)" }.joined(separator: ", ")
-        return "\(player.fullName), \(player.primaryPosition.displayName), rated \(player.overall), \(player.statusBadgeText), age \(player.age), value \(Player.spokenCurrency(player.value)). \(stats)"
-    }
-
     private var feedRecords: [TransferRecord] {
         let seasonStart = "\(gameState.season.year.prefix(4))-06-01"
         let thisSeason = gameState.transferHistory.filter { $0.date >= seasonStart }
@@ -2181,9 +2163,9 @@ public struct PlayerSearchView: View {
     enum SortMode: String, CaseIterable, Identifiable {
         case overall = "Rating"
         case value = "Value"
+        case price = "Cheapest"
         case age = "Age"
         case name = "Name"
-        case role = "Role"
         var id: String { rawValue }
     }
 
@@ -2198,6 +2180,13 @@ public struct PlayerSearchView: View {
         var role: Position? = nil
         var category: PositionCategory? = nil
         var status: StatusFilter = .all
+        /// The wage he earns now fits under the wage budget.
+        var fitsWages = false
+        /// His contract ends within a year.
+        var expiring = false
+        var minPotential = 0
+        var league: LeagueTier? = nil
+        var foot: Foot? = nil
         var name = ""
     }
 
@@ -2208,12 +2197,26 @@ public struct PlayerSearchView: View {
         case loanable = "Loan candidates"
         case freeAgent = "Free agents"
         case affordable = "Within budget"
+        case preContract = "Pre-contract"
         case mine = "My players"
     }
 
     private var budget: Int { gameState.userClub?.finances.transferBudget ?? 0 }
 
+    /// The fee his club would probably ask for: more than his market value
+    /// when he has years left or plays for a bigger club. Free agents cost nothing.
+    private func likelyPrice(_ player: Player, _ club: Club?, reputation: Int) -> Int {
+        guard let club else { return 0 }
+        return gameState.sellingValuation(for: player, at: club, buyerReputation: reputation)
+    }
+
     private var results: [(player: Player, club: Club?)] {
+        // Read once: each of these looks the club up again.
+        let user = gameState.userClub
+        let reputation = user?.reputation ?? 60
+        let budget = user?.finances.transferBudget ?? 0
+        let wageRoom = max(0, user?.finances.weeklyWageSurplus ?? 0)
+        let scout = user?.bestScout?.quality ?? 0
         let f = filters
         let query = f.name.trimmingCharacters(in: .whitespaces).lowercased()
         let base = gameState.searchPlayers(
@@ -2231,6 +2234,12 @@ public struct PlayerSearchView: View {
             if p.overall > f.maxRating || p.age < f.minAge { return false }
             if let nat = f.nationality, p.nationality != nat { return false }
             if !query.isEmpty && !p.fullName.lowercased().contains(query) { return false }
+            if let league = f.league, entry.club?.leagueTier != league { return false }
+            if let foot = f.foot, p.preferredFoot != foot { return false }
+            if f.expiring && entry.club != nil && (p.contract?.yearsRemaining ?? 0) > 1 { return false }
+            if f.fitsWages && entry.club?.isUserClub != true && p.wage > wageRoom { return false }
+            // Judged on what your scouts report, so it gives nothing away.
+            if f.minPotential > 0 && (entry.club?.isUserClub == true ? p.potential : gameState.scoutedRange(p, quality: scout).upperBound) < f.minPotential { return false }
             switch f.status {
             case .all: return true
             case .listed: return p.transferStatus == .transferListed
@@ -2241,16 +2250,77 @@ public struct PlayerSearchView: View {
             case .freeAgent: return entry.club == nil
             case .affordable:
                 guard let club = entry.club else { return true }
-                return !club.isUserClub && p.value <= budget
+                return !club.isUserClub && !p.isOnLoan && likelyPrice(p, club, reputation: reputation) <= budget
+            case .preContract:
+                // The cheap check first: the rest looks clubs up.
+                guard let club = entry.club, (p.contract?.yearsRemaining ?? 2) <= 1 else { return false }
+                return gameState.canPreContract(p, at: club)
             case .mine: return entry.club?.isUserClub == true
             }
         }
         switch sortMode {
         case .overall: return base.sorted { ($0.player.overall, $0.player.value) > ($1.player.overall, $1.player.value) }
         case .value: return base.sorted { $0.player.value > $1.player.value }
+        case .price:
+            return base.map { (entry: $0, price: likelyPrice($0.player, $0.club, reputation: reputation)) }
+                .sorted { ($0.price, -$0.entry.player.overall) < ($1.price, -$1.entry.player.overall) }
+                .map { $0.entry }
         case .age: return base.sorted { $0.player.age < $1.player.age }
         case .name: return base.sorted { $0.player.lastName < $1.player.lastName }
-        case .role: return base.sorted { ($0.player.primaryPosition.sortIndex, -$0.player.overall) < ($1.player.primaryPosition.sortIndex, -$1.player.overall) }
+        }
+    }
+
+    private var wageRoom: Int { max(0, gameState.userClub?.finances.weeklyWageSurplus ?? 0) }
+
+    /// One-tap searches above the list.
+    private enum QuickSearch: String, CaseIterable {
+        case bargains = "Bargains", wonderkids = "Wonderkids", free = "Free Agents", preContract = "Pre-Contract", expiring = "Expiring Deals"
+
+        var filters: MarketFilters {
+            var f = MarketFilters()
+            switch self {
+            case .bargains: f.status = .affordable; f.fitsWages = true
+            case .wonderkids: f.maxAge = 21; f.minPotential = 80
+            case .free: f.status = .freeAgent
+            case .preContract: f.status = .preContract
+            case .expiring: f.expiring = true
+            }
+            return f
+        }
+        var explanation: String {
+            switch self {
+            case .bargains: return "Players whose likely fee and wage both fit your budget"
+            case .wonderkids: return "Players of 21 or under who could reach 80"
+            case .free: return "Players without a club"
+            case .preContract: return "Players who can agree now to join you for free in the summer"
+            case .expiring: return "Players with a year or less on their contract"
+            }
+        }
+    }
+
+    private var quickSearches: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(QuickSearch.allCases, id: \.self) { quick in
+                    let on = filters == quick.filters
+                    Button {
+                        filters = on ? MarketFilters() : quick.filters
+                        sortMode = .overall
+                    } label: {
+                        Text(quick.rawValue.uppercased())
+                            .font(.gfLabel(12))
+                            .foregroundStyle(on ? Color.gfNight : Color.white)
+                            .padding(.horizontal, 14).padding(.vertical, 8)
+                            .background(Capsule().fill(on ? Color.white : Color.gfNavy))
+                            .overlay(Capsule().stroke(Color.white.opacity(0.3), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(quick.rawValue)
+                    .accessibilityHint(on ? "Clears this search" : quick.explanation)
+                    .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                }
+            }
+            .padding(.horizontal)
         }
     }
 
@@ -2281,6 +2351,7 @@ public struct PlayerSearchView: View {
         let current = min(page, pages - 1)
         let slice = Array(all.dropFirst(current * pageSize).prefix(pageSize))
         return VStack(spacing: 10) {
+            quickSearches
             HStack {
                 Button { page = max(0, current - 1) } label: { Image(systemName: "chevron.left") }
                     .disabled(current == 0)
@@ -2301,16 +2372,20 @@ public struct PlayerSearchView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     HStack(spacing: 8) {
-                        sortHeader("Role", .role).frame(width: 44, alignment: .leading)
+                        Text("ROLE").font(.gfLabel(13)).foregroundStyle(Color.white.opacity(0.6)).accessibilityHidden(true).frame(width: 44, alignment: .leading)
                         sortHeader("Name", .name)
                         Spacer()
+                        sortHeader("Price", .price)
                         sortHeader("Age", .age).frame(width: 36)
-                        sortHeader("Val", .overall).frame(width: 44)
+                        sortHeader("Rat", .overall).frame(width: 44)
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     if slice.isEmpty {
-                        Text("No players match your filters.")
+                        Text(filters.status == .preContract && !(1...5).contains(gameState.currentMonth)
+                             ? "Pre-contracts can be signed from January to May, with players whose deals end that summer."
+                             : "No players match your filters.")
+                            .multilineTextAlignment(.center)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .padding(30)
@@ -2395,6 +2470,11 @@ public struct PlayerSearchView: View {
         return counts.keys.sorted()
     }
 
+    /// The divisions of a country that have clubs in this career.
+    private func leagues(in country: LeagueCountry) -> [LeagueTier] {
+        Array(Set(gameState.clubs.map { $0.leagueTier }.filter { $0.country == country })).sorted { $0.level < $1.level }
+    }
+
     private var filtersTab: some View {
         ScrollView {
             VStack(spacing: 18) {
@@ -2436,6 +2516,44 @@ public struct PlayerSearchView: View {
                         }
                         filterCell("Status", filters.status.rawValue) {
                             ForEach(StatusFilter.allCases, id: \.self) { st in Button(st.rawValue) { filters.status = st } }
+                        }
+                    }
+                }
+                Grid(horizontalSpacing: 16, verticalSpacing: 18) {
+                    GridRow {
+                        filterCell("Potential", filters.minPotential == 0 ? "All" : "\(filters.minPotential) or more") {
+                            Button("All") { filters.minPotential = 0 }
+                            ForEach([60, 65, 70, 75, 80, 85, 90], id: \.self) { v in Button("Could reach \(v)") { filters.minPotential = v } }
+                        }
+                        filterCell("Foot", filters.foot?.rawValue.capitalized ?? "All") {
+                            Button("All") { filters.foot = nil }
+                            ForEach(Foot.allCases, id: \.self) { f in Button(f.rawValue.capitalized) { filters.foot = f } }
+                        }
+                    }
+                    GridRow {
+                        filterCell("Wages", filters.fitsWages ? "Fits my budget" : "All") {
+                            Button("All") { filters.fitsWages = false }
+                            Button("Fits my wage room (\(Player.formatCurrency(wageRoom)) a week)") { filters.fitsWages = true }
+                        }
+                        filterCell("Contract", filters.expiring ? "Ends within a year" : "All") {
+                            Button("All") { filters.expiring = false }
+                            Button("Ends within a year") { filters.expiring = true }
+                        }
+                    }
+                    GridRow {
+                        filterCell("League", filters.league?.displayName ?? "All") {
+                            Button("All") { filters.league = nil }
+                            ForEach(LeagueCountry.allCases) { country in
+                                let tiers = leagues(in: country)
+                                if !tiers.isEmpty {
+                                    Menu(country.displayName) {
+                                        ForEach(tiers, id: \.self) { tier in Button(tier.displayName) { filters.league = tier } }
+                                    }
+                                }
+                            }
+                        }
+                        filterCell("Sort by", sortMode.rawValue) {
+                            ForEach(SortMode.allCases) { mode in Button(mode.rawValue) { sortMode = mode } }
                         }
                     }
                 }
@@ -2577,11 +2695,14 @@ public struct MatchDayView: View {
                         hero(fixture: fixture, home: home, away: away)
                         oddsRow(fixture: fixture)
                         MatchPreviewCard(fixture: fixture, home: home, away: away)
+                        if gameState.gameMode == .manageClub { HeadToHeadCard(opponent: home.isUserClub ? away : home) }
+                        MindGamesCard(fixture: fixture)
                     case .team:
                         lineupCard(fixture: fixture)
                     case .opponent:
                         let opponent = home.isUserClub ? away : home
                         teamSheet(opponent)
+                        if gameState.gameMode == .manageClub { MarkingCard(fixture: fixture) }
                     }
                 }
                 .padding()
@@ -2779,6 +2900,20 @@ public struct MatchDayView: View {
     }
 }
 
+/// The relegation clause, on signings and renewals.
+struct RelegationClauseToggle: View {
+    @Binding var isOn: Bool
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Relegation wage cut").font(.subheadline.weight(.semibold))
+                Text("His wage drops by 30% if the club goes down. He asks for about 4% more now.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
 // MARK: - Post Match Screen
 
 /// Pre-match scouting: team strength, table position, form and danger man.
@@ -2916,7 +3051,10 @@ public struct PlayerDetailView: View {
     public let playerId: UUID
     @State private var showingRenewal = false
     @State private var showingPlan = false
+    @State private var showingPreContract = false
+    @State private var showingCompare = false
     @State private var confirmingRelease = false
+    @State private var confirmingEarlyReturn = false
     @State private var releaseMessage: String?
     @State private var showingNegotiation = false
     @State private var profileTab: ProfileTab = .general
@@ -2977,6 +3115,8 @@ public struct PlayerDetailView: View {
         .sheet(isPresented: $showingRenewal) {
             ContractRenewalView(playerId: playerId)
         }
+        .sheet(isPresented: $showingPreContract) { PreContractView(playerId: playerId) }
+        .sheet(isPresented: $showingCompare) { ComparePlayersView(playerId: playerId) }
         .sheet(isPresented: $showingPlan) {
             NavigationStack { DevelopmentPlanView(playerId: playerId) }
         }
@@ -2984,6 +3124,12 @@ public struct PlayerDetailView: View {
             NavigationStack {
                 NegotiationView(onClose: { showingNegotiation = false })
             }
+        }
+        .confirmationDialog("Bring him back early?", isPresented: $confirmingEarlyReturn, titleVisibility: .visible) {
+            Button("Bring Him Back", role: .destructive) { gameState.returnEarly(playerId: playerId) }
+            Button("Let Him Heal", role: .cancel) {}
+        } message: {
+            Text(earlyReturnWarning)
         }
         .confirmationDialog("Release this player?", isPresented: $confirmingRelease, titleVisibility: .visible) {
             Button("Terminate Contract", role: .destructive) {
@@ -3003,6 +3149,12 @@ public struct PlayerDetailView: View {
 }
 
 extension PlayerDetailView {
+    fileprivate var earlyReturnWarning: String {
+        guard let player = gameState.player(withId: playerId)?.player, let injury = player.injury else { return "" }
+        let risk = gameState.earlyReturnRisk(for: player)
+        return "He needs \(injury.timeOutText) more. Back now, he has about a \(risk.early)% chance of being hurt in each full match, against \(String(format: "%.1f", risk.normal))% normally. If it goes again he is out for about \(Injury.durationText(days: max(7, injury.totalDays * 3 / 2)))."
+    }
+
     fileprivate func playerHeader(player: Player, club: Club?) -> some View {
         let potential = gameState.potentialEstimate(for: player)
         let tint = club.map { Color(hex: $0.primaryColor) } ?? Color.gray
@@ -3130,6 +3282,9 @@ extension PlayerDetailView {
                     .padding(.horizontal, 12).padding(.vertical, 3)
                     .background(Capsule().fill(player.primaryPosition.category.accentColor))
                 Text(player.nationality.uppercased()).font(.gfLabel(16))
+                if let nickname = player.nickname {
+                    Text("\u{201C}\(nickname)\u{201D}").font(.subheadline.weight(.semibold))
+                }
                 HStack(spacing: 6) {
                     if let club { CrestView(club: club, size: 18) }
                     Text((club?.name ?? "Free agent").uppercased()).font(.gfLabel(16)).lineLimit(1).minimumScaleFactor(0.6)
@@ -3206,6 +3361,10 @@ extension PlayerDetailView {
             if let club {
                 statusRow("Squad role", gameState.squadRole(of: player, at: club).displayName)
             }
+            if isMine(club), let number = player.squadNumber { statusRow("Shirt number", "\(number)") }
+            if let caps = player.caps { statusRow("Caps with you", "\(caps)") }
+            if let caps = player.youthCaps { statusRow("Under-21 caps", "\(caps)") }
+            if let settling = player.settlingIn { statusRow("Settling in", "\(settling.weeksLeft) week\(settling.weeksLeft == 1 ? "" : "s") left") }
             let potential = gameState.potentialEstimate(for: player)
             statusRow("Potential", potential.lowerBound == potential.upperBound ? "\(potential.lowerBound)" : "\(potential.lowerBound)–\(potential.upperBound)")
         }
@@ -3319,6 +3478,13 @@ extension PlayerDetailView {
                 HStack(spacing: 12) {
                     GFValuePill(title: "Salary", value: "\(Player.formatCurrency(c.wage))/w")
                     GFValuePill(title: "Market value", value: player.formattedValue, tone: .good)
+                }
+                if c.relegationCut == true { statusRow("If relegated", "Wage drops 30%") }
+                if let deal = gameState.preContract(for: player.id) {
+                    statusRow("Next season", "Joins \(gameState.club(withId: deal.toClubId)?.name ?? "another club")")
+                }
+                if let clause = gameState.buyBack(for: player.id) {
+                    statusRow("Your buy-back clause", Player.formatCurrency(clause.fee))
                 }
                 if let clause = c.releaseClause {
                     statusRow("Release clause", Player.formatCurrency(clause))
@@ -3565,7 +3731,23 @@ extension PlayerDetailView {
                 Button { gameState.toggleShortlist(player.id) } label: {
                     Label(gameState.isShortlisted(player.id) ? "Remove from shortlist" : "Add to shortlist", systemImage: "star")
                 }
+                if gameState.canPreContract(player, at: club) {
+                    Button { showingPreContract = true } label: { Label("Offer pre-contract (free in the summer)", systemImage: "calendar.badge.plus") }
+                }
+                if let clause = gameState.buyBack(for: player.id) {
+                    Button {
+                        if let problem = gameState.useBuyBack(playerId: player.id) {
+                            releaseMessage = problem
+                            profileTab = .contract
+                            AccessibilityNotification.Announcement(problem).post()
+                        } else {
+                            gameState.negotiationTargetPlayerId = player.id
+                            showingNegotiation = true
+                        }
+                    } label: { Label("Buy back for \(Player.formatCurrency(clause.fee))", systemImage: "arrow.uturn.backward") }
+                }
             }
+            Button { showingCompare = true } label: { Label("Compare with another player", systemImage: "person.2") }
             if mine && !player.isOnLoan {
                 Button { showingRenewal = true } label: { Label("Renew contract", systemImage: "square.and.pencil") }
                 Button { showingPlan = true } label: {
@@ -3573,6 +3755,15 @@ extension PlayerDetailView {
                           systemImage: "chart.line.uptrend.xyaxis")
                 }
                 if gameState.gameMode == .manageClub {
+                    Menu {
+                        ForEach(gameState.numberChoices(for: player), id: \.self) { number in
+                            let holder = gameState.userClub?.players.first { $0.squadNumber == number && $0.id != player.id }
+                            Button(holder.map { "\(number) (swap with \($0.lastName))" } ?? "\(number)") { gameState.setSquadNumber(number, for: player.id) }
+                        }
+                    } label: { Label("Change shirt number", systemImage: "tshirt") }
+                    if gameState.canReturnEarly(player) {
+                        Button { confirmingEarlyReturn = true } label: { Label("Bring back early", systemImage: "cross.case") }
+                    }
                     Button { gameState.setTransferStatus(playerId: player.id, to: player.transferStatus == .transferListed ? .available : .transferListed) } label: {
                         Label(player.transferStatus == .transferListed ? "Remove from transfer list" : "Transfer list", systemImage: "tag")
                     }
@@ -3731,6 +3922,7 @@ public struct ContractRenewalView: View {
     @State private var signingBonus: Double = 0
     @State private var primed = false
     @State private var bonusAmounts: [BonusKind: Double] = [:]
+    @State private var relegationCut = false
     @State private var outcomeMessage: String?
     @State private var showOutcome = false
     @State private var acceptedOffer = false
@@ -3777,6 +3969,7 @@ public struct ContractRenewalView: View {
             wage = Double(gameState.contractRenewalWage(for: player))
             years = min(8, max(2, (player.contract?.yearsRemaining ?? 1) + 1))
             for b in player.contract?.bonuses ?? [] { bonusAmounts[b.kind] = Double(b.amount) }
+            relegationCut = player.contract?.relegationCut == true
         }
     }
 
@@ -3822,6 +4015,7 @@ public struct ContractRenewalView: View {
                     Int($0) == 0 ? "NONE" : Player.formatCurrency(Int($0))
                 }
                 BonusPicker(player: player, wage: Int(wage), club: gameState.userClub, amounts: $bonusAmounts)
+                RelegationClauseToggle(isOn: $relegationCut)
                 Text("A bonus is paid now and lets you offer a lower wage. Happy players, squad players and veterans offered security will take less than they ask.")
                     .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 if let user = gameState.userClub {
@@ -3897,7 +4091,8 @@ public struct ContractRenewalView: View {
     private func submit() {
         guard let player = lookup?.player else { return }
         let result = gameState.renewContract(playerId: player.id, wage: Int(wage), years: years,
-                                             signingBonus: Int(signingBonus), bonuses: bonusAmounts.contractBonuses)
+                                             signingBonus: Int(signingBonus), bonuses: bonusAmounts.contractBonuses,
+                                             relegationCut: relegationCut)
         acceptedOffer = result.accepted
         lastAnswer = result
         if result.accepted {
@@ -4175,7 +4370,9 @@ public struct SettingsView: View {
             
             Section(
                 header: Text("Save Slots"),
-                footer: Text("Loading replaces the career in progress. Save it to a slot first if you want to keep it.")
+                footer: Text(gameState.extras.ironman
+                             ? "This is an Ironman career: it saves itself, and cannot be copied to a slot or loaded back. Loading another career replaces it for good."
+                             : "Loading replaces the career in progress. Save it to a slot first if you want to keep it.")
             ) {
                 ForEach(SaveSlot.allCases) { slot in
                     let metadata = slotMetadata[slot]
@@ -4199,13 +4396,13 @@ public struct SettingsView: View {
                         
                         Spacer()
 
-                        if metadata != nil {
+                        if metadata != nil && !(slot == .autoSave && gameState.extras.ironman) {
                             Button("Load") { slotPendingLoad = slot }
                                 .buttonStyle(.bordered)
                                 .accessibilityLabel("Load \(slot.displayName)")
                         }
                         
-                        if slot != .autoSave {
+                        if slot != .autoSave && !gameState.extras.ironman {
                             Button("Save") {
                                 guard gameState.hasStartedCareer else {
                                     alertMessage = "Start or continue a career before saving."
@@ -4570,6 +4767,10 @@ public struct NegotiationView: View {
     @State private var contractYears = 3
     @State private var signingBonus: Double = 0
     @State private var bonusAmounts: [BonusKind: Double] = [:]
+    /// One of your players going the other way.
+    @State private var swapId: UUID?
+    @State private var relegationCut = false
+    @State private var unveiling = false
 
     /// The other side's latest answer.
     @State private var reply: NegotiationReply?
@@ -4609,6 +4810,15 @@ public struct NegotiationView: View {
             Button("OK") { close() }
         } message: {
             Text(outcomeMessage ?? "")
+        }
+        .fullScreenCover(isPresented: $unveiling) {
+            if let id = gameState.negotiationTargetPlayerId {
+                UnveilingView(playerId: id, message: outcomeMessage ?? "") {
+                    unveiling = false
+                    close()
+                }
+                .environment(gameState)
+            }
         }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -4829,8 +5039,37 @@ public struct NegotiationView: View {
                 Text("Paid after a year if he is still at the club.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            swapPicker
         }
         .gfCard(padding: 14)
+    }
+
+    /// A player of yours as part of the price.
+    @ViewBuilder
+    private var swapPicker: some View {
+        let options = gameState.swapCandidates
+        if let seller = target?.club, !options.isEmpty {
+            let chosen = options.first { $0.id == swapId }
+            Text("PLAYER IN EXCHANGE").font(.gfLabel(14))
+            Menu {
+                Button("None") { swapId = nil }
+                ForEach(options) { p in
+                    Button("\(p.fullName) (\(p.primaryPosition.abbreviation), \(p.overall)), worth \(Player.formatCurrency(gameState.swapWorth(of: p, to: seller))) to them") { swapId = p.id }
+                }
+            } label: {
+                Text((chosen?.fullName ?? "None").uppercased())
+                    .font(.gfDisplay(18))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(Capsule().fill(Color.gfNavy))
+            }
+            .accessibilityLabel("Player in exchange: \(chosen?.fullName ?? "none")")
+            if let chosen {
+                Text("\(seller.name) count him as \(Player.formatCurrency(gameState.swapWorth(of: chosen, to: seller))) of the price. Lower your fee to match.")
+                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+        }
     }
 
     /// Step two: wage, length and signing-on bonus.
@@ -4856,6 +5095,7 @@ public struct NegotiationView: View {
                 Int($0) == 0 ? "NONE" : Player.formatCurrency(Int($0))
             }
             BonusPicker(player: player, wage: Int(wage), club: gameState.userClub, amounts: $bonusAmounts)
+            RelegationClauseToggle(isOn: $relegationCut)
             Text("A bonus is paid now and lets you offer a lower wage.")
                 .font(.caption).foregroundStyle(.secondary)
             if let user = gameState.userClub {
@@ -4936,6 +5176,7 @@ public struct NegotiationView: View {
             addOn = Double(offer.addOnAmount)
             wage = Double(offer.demandedWage ?? offer.offeredWage ?? max(lookup.player.wage, 1_000))
             contractYears = offer.contractYears ?? 3
+            swapId = offer.swapPlayerId
         } else {
             bidFee = lookup.club == nil ? 0 : Double(lookup.player.value)
             wage = Double(max(lookup.player.wage, 1_000))
@@ -4953,10 +5194,11 @@ public struct NegotiationView: View {
         let answer: NegotiationReply
         if onTerms(club: club) {
             answer = gameState.negotiatePersonalTerms(playerId: player.id, wage: Int(wage), years: contractYears,
-                                                      signingBonus: Int(signingBonus), bonuses: bonusAmounts.contractBonuses)
+                                                      signingBonus: Int(signingBonus), bonuses: bonusAmounts.contractBonuses,
+                                                      relegationCut: relegationCut)
         } else {
             answer = gameState.negotiateTransferFee(playerId: player.id, fee: Int(bidFee), installments: installments,
-                                                    sellOnPercent: sellOnPercent, addOn: Int(addOn))
+                                                    sellOnPercent: sellOnPercent, addOn: Int(addOn), swapPlayerId: swapId)
             if answer.kind == .feeAgreed {
                 // On to personal terms: start from what he earns now.
                 wage = Double(max(player.wage, 1_000))
@@ -4966,7 +5208,7 @@ public struct NegotiationView: View {
         focusReply()
         if answer.kind == .completed || answer.kind == .walkedAway {
             outcomeMessage = answer.message
-            showOutcome = true
+            if answer.kind == .completed && gameState.gameMode == .manageClub { unveiling = true } else { showOutcome = true }
         }
         try? SaveManager.shared.autoSave(gameState: gameState)
     }
@@ -5613,6 +5855,8 @@ public struct YouthAcademyView: View {
                     }
                     .disabled(club.trainingFacilityLevel >= 5)
                 }
+
+                if gameState.gameMode == .manageClub { YouthCupSection() }
 
                 if club.academyProspects.isEmpty {
                     Section {

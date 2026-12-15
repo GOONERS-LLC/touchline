@@ -295,8 +295,15 @@ extension GameState {
     /// The range always contains the true potential and stays the same
     /// between looks.
     public func potentialEstimate(for player: Player) -> ClosedRange<Int> {
-        if userClub?.player(withId: player.id) != nil { return player.potential...player.potential }
-        let quality = userClub?.bestScout?.quality ?? 0
+        let club = userClub
+        if club?.player(withId: player.id) != nil { return player.potential...player.potential }
+        return scoutedRange(player, quality: club?.bestScout?.quality ?? 0)
+    }
+
+    /// The range for a player elsewhere, given your best scout. Players your
+    /// scouts have watched on a trip are known exactly.
+    func scoutedRange(_ player: Player, quality: Int) -> ClosedRange<Int> {
+        if extras.watchedPlayers.contains(player.id) { return player.potential...player.potential }
         let width = max(1, 7 - quality)
         let seed = Int(truncatingIfNeeded: player.id.uuidString.hashValueStable)
         let below = abs(seed) % (width * 2 + 1)

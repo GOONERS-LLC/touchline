@@ -172,6 +172,7 @@ extension GameState {
     }
 
     public func requestLoan(playerId: UUID, wageShare: Int, terms: LoanTerms = .plain) -> LoanRequestResult {
+        if let signingBan { return .refused(signingBan) }
         guard isTransferWindowOpen else { return .refused("Loans can only be agreed while a transfer window is open.") }
         guard let userIdx = clubs.firstIndex(where: { $0.isUserClub }),
               let parentIdx = clubs.firstIndex(where: { !$0.isUserClub && $0.player(withId: playerId) != nil }),
@@ -227,6 +228,7 @@ extension GameState {
     /// Signs a borrowed player permanently under his loan's purchase clause.
     @discardableResult
     public func exerciseLoanOption(playerId: UUID) -> String {
+        if let signingBan { return signingBan }
         guard let userIdx = clubs.firstIndex(where: { $0.isUserClub }),
               let loan = clubs[userIdx].player(withId: playerId)?.loan,
               let fee = loan.buyOptionFee ?? loan.obligationFee else { return "There is no purchase clause in this loan." }

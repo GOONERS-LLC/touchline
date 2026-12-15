@@ -133,6 +133,7 @@ struct HistoryView: View {
                                            description: Text("At the end of each season, everyone who played for \(club.name) is added here."))
                 }
             } else {
+                if gameState.gameMode == .manageClub { LegendExtrasSections() }
                 SwiftUI.Section(header: Text("Most appearances")) {
                     ForEach(Array(book.prefix(15).enumerated()), id: \.element.id) { index, legend in
                         legendRow(rank: index + 1, legend: legend, highlight: "\(legend.appearances) apps")

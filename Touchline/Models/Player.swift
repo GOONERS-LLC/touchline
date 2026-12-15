@@ -67,6 +67,8 @@ public struct Player: Codable, Identifiable, Hashable {
     // Senior appearances over his whole career, counting an estimate of the
     // games he played before the save began. Nil until his first match here.
     public var careerApps: Int?
+    // Games for each club you have run, under you, by club id.
+    public var clubGames: [String: Int]?
     // Senior goals over his whole career, estimated the same way.
     public var careerGoals: Int?
     // Senior assists over his whole career, estimated the same way.
@@ -75,6 +77,16 @@ public struct Player: Codable, Identifiable, Hashable {
     public var careerCleanSheets: Int?
     // Trophies won over his whole career, estimated before the save began.
     public var careerTrophies: Int?
+    // Back from an injury before it healed (nil = healthy).
+    public var rushedReturn: RushedReturn?
+    // Still settling into a new country (nil = settled).
+    public var settlingIn: SettlingIn?
+    // A name the fans have given him.
+    public var nickname: String?
+    // Appearances for his country's under-21s.
+    public var youthCaps: Int?
+    /// Full international caps won in this career.
+    public var caps: Int?
 
     // MARK: - Initializer
     
@@ -335,6 +347,7 @@ public struct Player: Codable, Identifiable, Hashable {
             let perDay = 3.5 + Double(attributes.stamina) * 0.025
             matchFitness = min(100.0, matchFitness + perDay * Double(days))
         }
+        passDaysForCircumstances(days)
         // Out of the side he loses his edge: about 5 points a week, down to
         // 25% after a long spell out.
         sharpness = max(25.0, sharpness - 0.7 * Double(days))
@@ -946,6 +959,8 @@ public struct Contract: Codable, Hashable {
     public var signingDate: String        // "YYYY-MM"
     /// Performance bonuses, paid after each match (nil for none).
     public var bonuses: [ContractBonus]?
+    /// His wage drops by 30% if the club is relegated (nil = no clause).
+    public var relegationCut: Bool?
 
     public init(
         wage: Int,
@@ -1229,13 +1244,26 @@ extension Player {
     }
 }
 
+extension Player {
+    /// A point or more of real improvement, attributes and value included.
+    mutating func improve(by points: Int) {
+        let gain = min(points, 99 - overall)
+        guard gain > 0 else { return }
+        overall += gain
+        // (An age of 30 applies the shift alone, with no ageing effects.)
+        attributes.applySeasonalChange(delta: gain, age: 30)
+        potential = max(potential, overall)
+        value = Player.calculateMarketValue(overall: overall, potential: potential, age: age, position: primaryPosition)
+    }
+}
+
 // MARK: - Match rating
 
 extension Player {
     /// How good the player is likely to be in the next match: the base
     /// rating adjusted for match fitness, sharpness, recent form and morale.
     public var matchRating: Int {
-        var r = Double(overall)
+        var r = Double(overall) * circumstanceFactor
         if matchFitness < 92 { r -= (92 - matchFitness) * 0.15 }
         r += (sharpness - 80) * 0.04
         let recent = form.suffix(3)
@@ -1327,13 +1355,12 @@ extension Player {
         return Int(Double(seasons) * perSeason * spread)
     }
 
-    /// The appearance milestone this coming game would bring up, if any.
-    public var nextAppearanceMilestone: Int? {
-        let next = totalAppearances + 1
-        let marks = [100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800, 900, 1000]
-        return marks.contains(next) ? next : nil
+    /// The landmark his next game for this club would bring up, if any.
+    /// Only games that were really played for it count, never the estimate
+    /// of his career before the save.
+    public func nextClubMilestone(for clubId: UUID) -> Int? {
+        let next = games(forClub: clubId) + 1
+        return [50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800].contains(next) ? next : nil
     }
 
-    /// A long-serving player worth a word before kick-off: 450 or more games.
-    public var isVeteranOfNote: Bool { totalAppearances >= 450 }
 }

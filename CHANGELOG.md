@@ -7,13 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- The player list can no longer be sorted by role. That sort put every
+  goalkeeper first and stayed on when you changed filters, so "Within
+  budget" looked like it only found keepers. The Role filter is unchanged.
+- The Browse Free Agents switch is gone from the Transfer Market. Free
+  agents are under Search Players, Filters, Status.
+- New market filters (potential, foot, wages, contract, league), four quick
+  searches and a sort by likely price.
+- Man-marking: one of your players can follow an opponent. It takes 4% to
+  26% off his game and costs the marker 5% of his own.
+- Mind games before big matches, and three saved tactics of your own that
+  show the goals they should gain or cost in the next match.
+- Injured players can come back early, at five times the usual injury risk.
+- Signings from abroad need time to settle.
+- Deals: players in exchange, pre-contracts from January, buy-back clauses,
+  relegation wage cuts, rival clubs stepping in, and unveilings.
+- Scouting trips abroad, a side-by-side player comparison, and rumours
+  about your players that sometimes turn into bids.
+- Decisions on Home: team meetings, training ground fights, late nights,
+  shirt requests, charity matches and testimonials.
+- Mentoring, a training week you plan yourself, a vice-captain, shirt
+  numbers and nicknames. A good captain lifts a side that is behind.
+- Youth Cup, call-ups with senior and under-21 caps, and loan reports.
+- Retired players can return as staff or manage against you. Statues,
+  named stands and an all-time eleven are under Legends.
+- Manager and Player of the Month, coaching badges, and your record against
+  every club and manager.
+- New careers can take a challenge (The Great Escape, Home-Grown) or
+  Ironman, which keeps one save and counts every match that kicks off.
+- A counter-offer no longer stands after you take out the sell-on or add-on
+  it was based on.
+
 - Manager attributes now each change the game. Tactical knowledge lifts the
   whole side (about 3% at 80), attacking coaching the attack and defensive
   coaching the back line and keeper (up to about 5% at 90), for clubs and
   national teams. Youth development makes players 23 and under improve up
   to a third faster in training. The profile says what each one does.
-- A new signing's milestone or legend row now says it is his debut for
-  the club, so a 300th career game is not read as 300 games for you.
+- Milestones count games played for your club under you. Estimated career
+  totals are off the match facts: a player signed the day before could be
+  shown playing his "350th career game".
+- Leadership, free kick, penalty and corner ratings fit each player's
+  position, age and quality. Nearly everyone had 50. Saves are updated.
+- Goalkeepers no longer take free kicks, corners or penalties.
+- Pre-contract filter and quick search in the Transfer Market.
+- In an instant or skipped match, your reserve keeper now comes on after
+  your keeper is sent off. A reserve keeper sent on for an outfield player
+  always goes in goal.
+- The assistant set to change players at half-time now does it. He looked
+  at the side in one match out of eight.
+- Goal commentary names the keeper who is on the pitch, and no longer says
+  twice what he did.
+- The Continue button at full time has a solid background.
 - About 25 more woodwork descriptions, with set-piece headers for defenders.
 
 - Clubs go by the names fans use: Bournemouth, Köln, Freiburg, Toronto

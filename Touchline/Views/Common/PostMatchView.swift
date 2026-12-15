@@ -101,6 +101,8 @@ public struct PostMatchView: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
+            // Solid, so the report does not show through behind the button.
+            .background(Color.gfNight.ignoresSafeArea(edges: .bottom))
         }
         .stadiumBackground()
         .navigationTitle(step == .report ? "Full Time" : step == .playerOfMatch ? "Player of the Match"
@@ -441,7 +443,7 @@ public struct PostMatchView: View {
                     Spacer(minLength: 0)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(event.minute) minutes. \(event.shortText.hasPrefix(AppearanceMilestones.legendPrefix) ? "Legend" : factKind(event.type)). \(factTitle(event)), \(club.name).\(row.score.map { " Score \($0.replacingOccurrences(of: "-", with: " to "))." } ?? "") \(event.detailText)")
+                .accessibilityLabel("\(event.minute) minutes. \(factKind(event.type)). \(factTitle(event)), \(club.name).\(row.score.map { " Score \($0.replacingOccurrences(of: "-", with: " to "))." } ?? "") \(event.detailText)")
                 if index < rows.count - 1 { Divider() }
             }
         }

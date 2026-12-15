@@ -412,6 +412,8 @@ public struct ClubSelectView: View {
     @State private var tier: LeagueTier = .eng1
     @State private var preview: Club?
     @State private var didPickDefaults = false
+    @State private var challenge: CareerChallenge?
+    @State private var ironman = false
 
     private var searching: Bool { !searchText.trimmingCharacters(in: .whitespaces).isEmpty }
 
@@ -446,6 +448,7 @@ public struct ClubSelectView: View {
                                 subtitle: "Every club is open to you. Big clubs bring big budgets and a board that expects trophies; smaller clubs give you time to build.")
 
                 if !searching {
+                    CareerOptionsCard(challenge: $challenge, ironman: $ironman)
                     filterRow(title: "Country") {
                         ForEach(countries) { c in
                             SetupChip(title: c.displayName, selected: c == country) {
@@ -523,6 +526,7 @@ public struct ClubSelectView: View {
 
     private func take(_ club: Club) {
         guard gameState.takeOverExistingClub(clubId: club.id) != nil else { return }
+        gameState.beginCareer(challenge: challenge, ironman: ironman)
         preview = nil
         try? SaveManager.shared.autoSave(gameState: gameState)
         gameState.currentScreen = .dashboard

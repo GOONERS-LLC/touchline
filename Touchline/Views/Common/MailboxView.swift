@@ -816,6 +816,19 @@ struct IncomingNegotiationView: View {
                     }
                 }
                 .gfCard(padding: 14)
+                if !finished && gameState.canAskBuyBack(for: player) {
+                    Toggle(isOn: Binding(get: { gameState.extras.buyBackWanted.contains(offer.id) }, set: { on in
+                        gameState.extras.buyBackWanted.remove(offer.id)
+                        if on { gameState.extras.buyBackWanted.insert(offer.id) }
+                    })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Buy-back clause").font(.subheadline.weight(.semibold))
+                            Text("The fee drops by 10%. For three years you can buy him back for about \(Player.formatCurrency(gameState.buyBackFee(sale: Int(request) * 9 / 10, player: player))).")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .gfCard(padding: 14)
+                }
                 if finished {
                     Button("Exit") { dismiss() }
                         .buttonStyle(.gfOutline)
@@ -827,7 +840,10 @@ struct IncomingNegotiationView: View {
                     HStack(spacing: 12) {
                         Button("Accept \(Player.formatCurrency(offer.fee))") {
                             gameState.acceptIncomingOffer(offerId: offer.id)
-                            reply = "Deal done! \(player.lastName) joins \(buyerName(offer)) for \(Player.formatCurrency(offer.fee))."
+                            let settled = gameState.pendingTransferOffers.first { $0.id == offer.id }
+                            reply = settled?.status == .completed
+                                ? "Deal done! \(player.lastName) joins \(buyerName(offer)) for \(Player.formatCurrency(settled?.fee ?? offer.fee))."
+                                : "The deal could not be completed. Your inbox has the details."
                             finished = true
                         }
                         .buttonStyle(.gfSolid)
@@ -848,7 +864,8 @@ struct IncomingNegotiationView: View {
         let buyer = buyerName(offer)
         switch gameState.counterIncomingOffer(offerId: offer.id, askingFee: Int(request)) {
         case .agreed(let fee):
-            reply = "Deal done! We're happy to welcome \(player.lastName) for \(Player.formatCurrency(fee))."
+            let paid = gameState.pendingTransferOffers.first { $0.id == offer.id }?.fee ?? fee
+            reply = "Deal done! We're happy to welcome \(player.lastName) for \(Player.formatCurrency(paid))."
             finished = true
         case .raised(let fee):
             reply = "That's too much. We can go to \(Player.formatCurrency(fee)), and that's close to our limit."

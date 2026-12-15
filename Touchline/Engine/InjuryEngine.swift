@@ -92,6 +92,10 @@ public struct InjuryEngine {
 
     /// How bad it is. About two in five are knocks he runs off.
     public static func matchInjury(player: Player, contact: Bool) -> MatchInjuryOutcome {
+        // Back too soon: the old injury goes again, and worse.
+        if let back = player.rushedReturn, !contact {
+            return .forcedOff(Injury(type: back.type, days: max(7, back.totalDays * 3 / 2)))
+        }
         let roll = Double.random(in: 0..<1)
         if roll < (contact ? 0.55 : 0.40) { return .knock }
         let injury = severity(contact: contact, player: player)
